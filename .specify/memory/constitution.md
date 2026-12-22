@@ -1,0 +1,98 @@
+# LaidOff Helper Constitution
+
+## Core Principles
+
+### I. Python 3.12
+The project MUST be implemented in Python 3.12. Runtime, tooling, and
+dependency choices MUST remain compatible with CPython 3.12. Features
+MUST NOT require a later Python version unless this constitution is
+amended.
+
+**Rationale**: A single declared language version keeps local setup,
+tests, and dependency resolution reproducible.
+
+### II. Automated Tests for Every Feature (NON-NEGOTIABLE)
+Every feature MUST have automated tests that verify its specified
+behavior. A feature MUST NOT be considered complete until those tests
+exist and pass. Tests MUST be runnable locally with the project's
+standard test command.
+
+**Rationale**: Automated tests are the acceptance gate for each feature
+and the regression net for later changes.
+
+### III. No Secrets in Code or Git (NON-NEGOTIABLE)
+Secrets, credentials, API keys, tokens, and private keys MUST NOT appear
+in source code, committed files, examples, tests, or git history. Secret
+values MUST be supplied at runtime from the local environment or from
+untracked local files. Repositories MUST ignore secret-bearing local
+files.
+
+**Rationale**: Secrets in code or git are durable leaks. Keeping them
+out of the repository is a hard security requirement.
+
+### IV. Local macOS 12.5 Execution Without Docker (NON-NEGOTIABLE)
+The project MUST run locally on macOS 12.5. Setup, development, and
+automated tests MUST NOT require Docker or any other container runtime.
+A developer on macOS 12.5 MUST be able to install dependencies and run
+the project and its tests on the host machine.
+
+**Rationale**: The supported development environment is local macOS 12.5.
+Container-only workflows would make the project unusable on that host.
+
+### V. Simplicity and Few Dependencies
+Solutions MUST prefer the simplest design that meets the current
+requirement. The project MUST keep third-party dependencies few and
+MUST prefer the Python standard library when it is sufficient. Each new
+dependency MUST be justified by a need the current stack cannot meet
+without disproportionate complexity.
+
+**Rationale**: Fewer moving parts keep local macOS 12.5 setup reliable
+and reduce maintenance, upgrade, and supply-chain risk.
+
+## Technology and Runtime Constraints
+
+- Language: Python 3.12.
+- Target host: macOS 12.5, local execution.
+- Container runtimes, including Docker, MUST NOT be required to run,
+  develop, or test the project.
+- Third-party packages MUST support Python 3.12 on macOS 12.5.
+- Configuration that includes secrets MUST stay out of version control.
+- Documentation and setup steps MUST describe a local, non-Docker path
+  that works on macOS 12.5.
+
+## Development Workflow
+
+1. Specify the feature behavior before implementation.
+2. Add automated tests that cover the feature's specified behavior.
+3. Implement the simplest change that makes those tests pass.
+4. Confirm the feature and its tests run locally on macOS 12.5 without
+   Docker.
+5. Confirm the change introduces no secrets into code or git history.
+6. Confirm any new dependency is necessary and compatible with Python
+   3.12 on macOS 12.5.
+
+A feature is incomplete if any of these gates fail.
+
+## Governance
+
+This constitution supersedes informal practices for LaidOff Helper.
+
+Amendments MUST be proposed as a documented change to
+`.specify/memory/constitution.md`, including the rationale and the
+intended version bump. The amended text MUST replace every placeholder,
+keep principles testable, and update the version and last-amended date.
+
+Versioning follows semantic versioning:
+
+- MAJOR: backward-incompatible governance changes, or removal or
+  redefinition of a principle.
+- MINOR: a new principle or section, or materially expanded guidance.
+- PATCH: clarifications, wording fixes, and other non-semantic edits.
+
+Compliance review MUST check plans, tasks, and implementations against
+these principles before a feature is accepted. Complexity, extra
+dependencies, Docker requirements, missing tests, and secret material
+MUST be treated as constitution violations until corrected or until an
+amendment explicitly changes the rule.
+
+**Version**: 1.0.0 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-22
