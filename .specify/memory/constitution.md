@@ -1,3 +1,15 @@
+<!--
+Sync Impact Report
+- Version change: 1.0.0 → 1.1.0
+- Modified principles: none (all existing principles retained unchanged)
+- Added sections:
+  - Technology Stack
+- Removed sections: none
+- Follow-up TODOs: none
+- Related updates: Technology and Runtime Constraints, Development Workflow,
+  and Governance now reference the approved stack and the no-new-frameworks rule.
+-->
+
 # LaidOff Helper Constitution
 
 ## Core Principles
@@ -59,6 +71,32 @@ and reduce maintenance, upgrade, and supply-chain risk.
 - Configuration that includes secrets MUST stay out of version control.
 - Documentation and setup steps MUST describe a local, non-Docker path
   that works on macOS 12.5.
+- Application frameworks, libraries used as frameworks, and test runners
+  MUST come from the approved Technology Stack unless the project owner
+  has given explicit approval.
+
+## Technology Stack
+
+The approved stack is:
+
+- Backend: Python 3.12 with FastAPI.
+- Frontend: React with TypeScript and Vite.
+- Database: SQLite for local development.
+- Tests: pytest for backend tests and Vitest for frontend tests.
+
+The backend MUST use Python 3.12 and FastAPI. The frontend MUST use
+React, TypeScript, and Vite. Local development MUST use SQLite.
+Backend automated tests MUST use pytest. Frontend automated tests MUST
+use Vitest.
+
+Additional frameworks MUST NOT be added without explicit approval from
+the project owner. Approval MUST be recorded before the new framework
+is introduced. Supporting libraries required to use the approved stack
+MAY be added only when they comply with Principle V and the runtime
+constraints above.
+
+**Rationale**: A fixed, small stack keeps local setup, tests, and
+reviews predictable and prevents unapproved framework growth.
 
 ## Development Workflow
 
@@ -70,6 +108,8 @@ and reduce maintenance, upgrade, and supply-chain risk.
 5. Confirm the change introduces no secrets into code or git history.
 6. Confirm any new dependency is necessary and compatible with Python
    3.12 on macOS 12.5.
+7. Confirm the change uses only the approved Technology Stack, unless
+   the project owner has explicitly approved an additional framework.
 
 A feature is incomplete if any of these gates fail.
 
@@ -91,8 +131,8 @@ Versioning follows semantic versioning:
 
 Compliance review MUST check plans, tasks, and implementations against
 these principles before a feature is accepted. Complexity, extra
-dependencies, Docker requirements, missing tests, and secret material
-MUST be treated as constitution violations until corrected or until an
-amendment explicitly changes the rule.
+dependencies, unapproved frameworks, Docker requirements, missing tests,
+and secret material MUST be treated as constitution violations until
+corrected or until an amendment explicitly changes the rule.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-22
+**Version**: 1.1.0 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-22
