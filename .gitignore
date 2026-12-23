@@ -24,3 +24,16 @@ build/
 
 # OS
 .DS_Store
+
+# Local app data and frontend build artifacts
+data/
+frontend/node_modules/
+frontend/dist/
+*.log
+
+# Editor and temporary files
+Thumbs.db
+*.tmp
+*.swp
+.vscode/
+.idea/

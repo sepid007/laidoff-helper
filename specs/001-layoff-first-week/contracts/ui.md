@@ -12,15 +12,20 @@ One local page at `http://127.0.0.1:5173`. Three sections appear together: Profi
 
 ## Termination files
 
+- Hidden until a profile with a name is saved
+- If no profile exists, the page asks the user to save a profile first
 - File picker plus upload action
 - Lists each uploaded file by original name
 - Opening a listed file retrieves that same file
+- The user can delete an uploaded file; it then disappears from the list and cannot be retrieved
 - Empty, unreadable, oversized, or unsupported files show a clear error and are not added
 - Two files with the same original name both remain listed
 - Reloading the page keeps previously uploaded files
 
 ## First-week checklist
 
+- Hidden until a profile with a name is saved
+- If no profile exists, the page asks the user to save a profile first
 - On first visit, shows these not-done tasks:
   - Create an EDD account
   - Sign the paperwork
@@ -29,7 +34,8 @@ One local page at `http://127.0.0.1:5173`. Three sections appear together: Profi
 - Blank task names show a clear error
 - Selecting a not-done task marks it done
 - Done tasks are visually distinct from not-done tasks
-- Selecting a done task can return it to not done
+- Selecting a done task leaves it done
+- Undo returns a done task to not done
 - Custom tasks can be removed
 - Default tasks cannot be removed
 - Reloading the page keeps tasks and done statuses

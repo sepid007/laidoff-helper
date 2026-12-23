@@ -10,6 +10,8 @@ All JSON responses use UTF-8. Errors return:
 
 The API binds to localhost only.
 
+File and checklist endpoints require a saved profile. If none exists they return `403` with `{ "detail": "Save a profile with your name first" }`.
+
 ## Profile
 
 ### `GET /api/profile`
@@ -68,6 +70,11 @@ File summary:
 ### `GET /api/files/{id}`
 
 - `200` with the original file bytes and download/inline headers using `original_name`
+- `404` when the id is unknown
+
+### `DELETE /api/files/{id}`
+
+- `204` when the file is removed from the list and storage
 - `404` when the id is unknown
 
 ## Checklist

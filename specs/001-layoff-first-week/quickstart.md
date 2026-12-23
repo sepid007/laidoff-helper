@@ -76,14 +76,17 @@ Use the [UI contract](./contracts/ui.md), [API contract](./contracts/api.md), an
    - Saving with a blank name shows an error and does not create a profile.
 
 2. Termination file upload and retrieve
+   - Confirm files stay hidden until a profile with a name is saved.
    - Upload a PDF or other allowed file.
    - Expected: the original file name appears in the list.
    - Open the listed file and confirm it is the same file.
    - Reload the page and confirm the file is still listed.
    - Upload an empty file or `.exe` and confirm a clear rejection message.
+   - Delete the uploaded file and confirm it disappears and can no longer be opened.
 
 3. First-week checklist
-   - Open the page on a fresh `data/` directory.
+   - Confirm the checklist stays hidden until a profile with a name is saved.
+   - After saving a profile, open the checklist.
    - Expected: the three default tasks are present and not done.
    - Add a custom task, select a task to mark it done, then reload.
    - Expected: the custom task and done status remain.
