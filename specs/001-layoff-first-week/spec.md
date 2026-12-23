@@ -8,6 +8,13 @@
 
 **Input**: User description: "A user upload a profile about himself/herself. User can upload files that had to be signed upon termination and can create a list of things that needs to be done with in the first week of termination. There should be a list of things by default like creating an account in EDD, sign the paperworks, start creating a new resume, and user should be able to add to the list and then click on them and move them to the done status."
 
+## Clarifications
+
+### Session 2026-12-22
+
+- Q: After a termination file is uploaded, should the user be able to delete it from the helper? → A: Yes. The user can delete an uploaded file, and it disappears from the list and storage.
+- Q: Must the user save a profile before they can upload termination files or use the first-week checklist? → A: Yes. The user must save a profile with a name before files or the checklist become available.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Save a personal profile (Priority: P1)
@@ -29,20 +36,21 @@ A person who was just laid off opens LaidOff Helper and records a profile about 
 
 ### User Story 2 - Upload termination paperwork (Priority: P2)
 
-The user uploads files they had to sign, or were given, at termination, such as a separation agreement or related notices. They can see the uploaded files later and open them when they need to review what they signed.
+The user uploads files they had to sign, or were given, at termination, such as a separation agreement or related notices. They can see the uploaded files later, open them when they need to review what they signed, and delete a file they no longer want stored.
 
 **Why this priority**: Signed termination papers are easy to lose and are often needed during the first week, including when completing the "sign the paperwork" task.
 
-**Independent Test**: Can be fully tested by uploading a termination document, confirming it appears in the user's file list, and retrieving the same file after reopening the helper.
+**Independent Test**: Can be fully tested after a profile with a name is saved, by uploading a termination document, confirming it appears in the user's file list, and retrieving the same file after reopening the helper.
 
 **Acceptance Scenarios**:
 
-1. **Given** the user is using the helper, **When** they upload a termination file, **Then** the helper stores the file and lists it with its original name.
+1. **Given** the user has saved a profile with a name, **When** they upload a termination file, **Then** the helper stores the file and lists it with its original name.
 2. **Given** one or more uploaded termination files, **When** the user opens a listed file, **Then** they can view or retrieve that same file.
 3. **Given** uploaded termination files, **When** the user leaves and later reopens the helper, **Then** the previously uploaded files are still listed and retrievable.
 4. **Given** the user selects a PDF, common image, or common word-processing termination file, **When** they upload it, **Then** the helper accepts the file.
 5. **Given** the user selects an empty, unreadable, or unsupported file, **When** they try to upload it, **Then** the helper rejects the upload and explains that the file could not be added.
 6. **Given** the user has saved a profile and uploaded termination files, **When** they use the helper, **Then** those records are shown only in that user's own helper workspace.
+7. **Given** an uploaded termination file, **When** the user deletes that file, **Then** it disappears from the file list and can no longer be retrieved.
 
 ---
 
@@ -52,11 +60,11 @@ The user sees a first-week task list that already includes default items: create
 
 **Why this priority**: The first week after termination is time-sensitive. A ready-made list plus the ability to add and complete tasks is the core day-to-day value of the helper.
 
-**Independent Test**: Can be fully tested by opening a new first-week list, confirming the three default tasks, adding a custom task, marking a task done, and confirming those states persist.
+**Independent Test**: Can be fully tested after a profile with a name is saved, by opening a new first-week list, confirming the three default tasks, adding a custom task, marking a task done, and confirming those states persist.
 
 **Acceptance Scenarios**:
 
-1. **Given** the user has not customized the first-week list, **When** they open the list, **Then** they see these default tasks as not done: create an EDD account, sign the paperwork, and start creating a new resume.
+1. **Given** the user has saved a profile with a name and has not customized the first-week list, **When** they open the list, **Then** they see these default tasks as not done: create an EDD account, sign the paperwork, and start creating a new resume.
 2. **Given** the first-week list, **When** the user adds a new task with a name, **Then** the new task appears on the list as not done.
 3. **Given** a not-done task, **When** the user selects that task to complete it, **Then** the task moves to done status and is visibly distinct from not-done tasks.
 4. **Given** added tasks and completed tasks, **When** the user leaves and later reopens the helper, **Then** the same tasks and done statuses are still shown.
@@ -77,6 +85,8 @@ The user sees a first-week task list that already includes default items: create
 - What happens when the user wants to undo a mistaken completion? The helper lets the user move a done task back to not done.
 - What happens when the user removes a custom task? The helper removes that custom task only. Default tasks remain on the list and can still be marked done.
 - What happens when no termination files have been uploaded yet? The helper shows an empty file list and still allows uploads.
+- What happens when the user deletes an uploaded termination file? The helper removes it from the list and storage, and later retrieval of that file fails.
+- What happens when the user tries to upload a termination file or open the first-week checklist before saving a profile with a name? The helper blocks those actions and asks the user to save a profile first.
 
 ## Requirements *(mandatory)*
 
@@ -100,6 +110,8 @@ The user sees a first-week task list that already includes default items: create
 - **FR-016**: System MUST keep the checklist, including custom tasks and done statuses, available after the user leaves and later returns.
 - **FR-017**: System MUST keep one user's profile, termination files, and checklist private to that user.
 - **FR-018**: System MUST reject a new checklist task that has no usable name.
+- **FR-019**: Users MUST be able to delete an uploaded termination file. After deletion, the file MUST disappear from the list and MUST no longer be retrievable.
+- **FR-020**: System MUST require a saved profile with a name before the user can upload termination files or use the first-week checklist.
 
 ### Key Entities
 
@@ -122,11 +134,12 @@ The user sees a first-week task list that already includes default items: create
 ## Assumptions
 
 - The helper is used by one person managing their own layoff, not by an employer or a multi-person team.
+- A saved profile with a name is required before termination files or the first-week checklist can be used.
 - "Upload a profile" means the user provides and saves personal profile details. An optional profile document attachment is not required for the first version.
 - EDD means the California Employment Development Department, as named in the request.
 - The first-week list is a personal tracker. The helper does not create the EDD account, sign documents, or write the resume for the user.
 - Common termination paperwork arrives as PDF, image, or word-processing files.
-- Users can correct mistakes by editing the profile, uploading additional files, adding tasks, removing custom tasks, and moving tasks between done and not done.
+- Users can correct mistakes by editing the profile, uploading additional files, deleting uploaded files, adding tasks, removing custom tasks, and moving tasks between done and not done.
 - Profile details, uploaded files, and checklist state remain available between sessions.
 - Creating employer accounts, submitting unemployment claims, providing legal advice, and electronic signature capture are out of scope.
 - The helper runs as a private local tool for the laid-off person.
