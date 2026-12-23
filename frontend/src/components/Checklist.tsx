@@ -176,7 +176,7 @@ export default function Checklist() {
   }
 
   return (
-    <Panel title="First-week checklist" className="checklist-panel">
+    <Panel id="checklist" title="First-week checklist" className="checklist-panel">
       <p className="hint">Type a task in the top row and press Enter.</p>
       {loading ? <StatusMessage kind="loading" message="Loading checklist..." /> : null}
       {busy ? <StatusMessage kind="loading" message="Saving checklist..." /> : null}

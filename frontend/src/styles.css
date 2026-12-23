@@ -7,6 +7,10 @@
   --primary: #1d4ed8;
   --primary-hover: #1e40af;
   --danger: #b42318;
+  --nav-bg: #ffffff;
+  --nav-text: #1f2024;
+  --nav-border: #e6e7ea;
+  --nav-hover: #f4f5f6;
   color: var(--text);
   background: var(--page-bg);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
@@ -49,10 +53,183 @@ a {
   color: var(--primary);
 }
 
+.nav-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 64px;
+  margin: 0;
+  padding: 0 1.25rem;
+  background: var(--nav-bg);
+  border: 0;
+  border-bottom: 1px solid var(--nav-border);
+  border-radius: 0;
+  box-shadow: none;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+.nav-brand {
+  color: var(--nav-text);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 48px;
+}
+
+.nav-bar a {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--nav-text);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.nav-bar a:hover,
+.nav-bar a[aria-current="page"] {
+  background: var(--nav-hover);
+}
+
+.nav-bar a[aria-current="page"] {
+  font-weight: 600;
+}
+
+.nav-bar a:focus-visible,
+.nav-menu:focus-visible {
+  outline: 2px solid var(--nav-text);
+  outline-offset: 2px;
+}
+
+.nav-menu {
+  display: none;
+  margin: 0 0 0 auto;
+  padding: 8px 12px;
+  border: 1px solid var(--nav-border);
+  border-radius: 8px;
+  background: var(--nav-bg);
+  color: var(--nav-text);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.nav-menu:hover:not(:disabled) {
+  background: var(--nav-hover);
+  color: var(--nav-text);
+}
+
+@media (max-width: 767px) {
+  .nav-bar {
+    flex-wrap: wrap;
+  }
+
+  .nav-menu {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .nav-links {
+    display: none;
+    width: 100%;
+    margin-left: 0;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0 0 8px;
+  }
+
+  .nav-links.is-open {
+    display: flex;
+  }
+
+  .nav-bar:has(.nav-links.is-open) {
+    height: auto;
+    padding-top: 12px;
+  }
+}
+
+#profile,
+#files,
+#checklist,
+#journals {
+  scroll-margin-top: 80px;
+}
+
 .page-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+}
+
+.page-side {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.page-side[hidden] {
+  display: none;
+}
+
+.page-side > .button {
+  justify-self: start;
+  margin-top: 0;
+}
+
+.page-main > .button {
+  justify-self: start;
+  margin-top: 0;
+}
+
+.files-compact {
+  padding: 0.75rem 1rem;
+}
+
+.files-compact .field label {
+  margin-top: 0.25rem;
+}
+
+.files-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+.files-form .field {
+  flex: 1 1 12rem;
+}
+
+.files-form .button {
+  margin-top: 0;
+}
+
+.journal-list {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journal-list li {
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.journal-list p {
+  margin: 0.35rem 0 0;
+  white-space: pre-wrap;
 }
 
 .page-main {
@@ -69,6 +246,10 @@ a {
   .page-layout {
     grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
     align-items: start;
+  }
+
+  .page-layout.profile-hidden {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

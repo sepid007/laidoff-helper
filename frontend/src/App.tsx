@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { Profile, getProfile } from "./api";
+import Button from "./components/shared/Button";
 import Checklist from "./components/Checklist";
 import FileUpload from "./components/FileUpload";
+import Journals from "./components/Journals";
+import NavBar from "./components/NavBar";
 import ProfileForm from "./components/ProfileForm";
 import StatusMessage from "./components/shared/StatusMessage";
 
@@ -9,6 +12,7 @@ export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
+  const [profileHidden, setProfileHidden] = useState(false);
 
   async function loadProfile() {
     setError("");
@@ -28,16 +32,21 @@ export default function App() {
 
   if (!ready) {
     return (
-      <main>
-        <header className="page-header">
-          <h1>LaidOff Helper</h1>
-        </header>
-        <StatusMessage kind="loading" message="Loading..." />
-      </main>
+      <>
+        <NavBar onProfile={() => setProfileHidden(false)} />
+        <main>
+          <header className="page-header">
+            <h1>LaidOff Helper</h1>
+          </header>
+          <StatusMessage kind="loading" message="Loading..." />
+        </main>
+      </>
     );
   }
 
   return (
+    <>
+      <NavBar onProfile={() => setProfileHidden(false)} />
     <main>
       <header className="page-header">
         <h1>LaidOff Helper</h1>
@@ -53,15 +62,32 @@ export default function App() {
           }}
         />
       ) : null}
-      <div className="page-layout">
-        <div className="page-side">
+      <div className={profileHidden ? "page-layout profile-hidden" : "page-layout"}>
+        <div id="profile" className="page-side" hidden={profileHidden}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setProfileHidden(true)}
+          >
+            Hide profile
+          </Button>
           <ProfileForm initial={profile} onSaved={setProfile} />
         </div>
         <div className="page-main">
+          {profileHidden ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setProfileHidden(false)}
+            >
+              Show profile
+            </Button>
+          ) : null}
           {profile ? (
             <>
               <FileUpload />
               <Checklist />
+              <Journals />
             </>
           ) : (
             <StatusMessage kind="empty" message="Save a profile with your name first." />
@@ -69,5 +95,6 @@ export default function App() {
         </div>
       </div>
     </main>
+    </>
   );
 }

@@ -54,3 +54,30 @@ class TaskOut(BaseModel):
 
 class ChecklistOut(BaseModel):
     tasks: list[TaskOut]
+
+
+class JournalPassword(BaseModel):
+    password: str = ""
+
+
+class JournalStatusOut(BaseModel):
+    configured: bool
+
+
+class JournalTokenOut(BaseModel):
+    token: str
+
+
+class JournalIn(BaseModel):
+    body: str = ""
+
+
+class JournalOut(BaseModel):
+    entry_date: str
+    body: str
+    word_count: int
+    updated_at: str
+
+
+class JournalListOut(BaseModel):
+    journals: list[JournalOut]

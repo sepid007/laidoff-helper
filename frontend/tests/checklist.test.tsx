@@ -255,10 +255,18 @@ describe("checklist datagrid", () => {
     expect(taskRows(container).length).toBe(4);
   });
 
+  it("keeps the checklist available on the page", async () => {
+    installChecklistApi(defaultTasks());
+    const container = await renderApp();
+    expect(container.querySelector("#checklist")).toBeTruthy();
+    expect(grid(container)).not.toBeNull();
+    expect(taskRows(container).length).toBe(4);
+  });
+
   it("hides the checklist until a profile is saved", async () => {
     mockFetch(async () => jsonResponse({ detail: "Profile not found" }, 404));
     const container = await renderApp();
-    expect(container.textContent).not.toContain("First-week checklist");
+    expect(container.querySelector("#checklist")).toBeNull();
   });
 
   it("shows tasks as datagrid rows with readable statuses", async () => {

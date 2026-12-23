@@ -143,6 +143,77 @@ export async function appendNote(id: string, body: string): Promise<ChecklistTas
   return response.json();
 }
 
+export type Journal = {
+  entry_date: string;
+  body: string;
+  word_count: number;
+  updated_at: string;
+};
+
+export async function getJournalStatus(): Promise<{ configured: boolean }> {
+  const response = await apiFetch("/api/journals/status");
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return response.json();
+}
+
+export async function setupJournals(password: string): Promise<string> {
+  const response = await apiFetch("/api/journals/setup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  const body = await response.json();
+  return body.token;
+}
+
+export async function unlockJournals(password: string): Promise<string> {
+  const response = await apiFetch("/api/journals/unlock", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  const body = await response.json();
+  return body.token;
+}
+
+export async function listJournals(token: string): Promise<Journal[]> {
+  const response = await apiFetch("/api/journals", {
+    headers: { "X-Journal-Token": token },
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  const body = await response.json();
+  return body.journals ?? [];
+}
+
+export async function saveJournal(token: string, entryDate: string, body: string): Promise<Journal> {
+  const response = await apiFetch(`/api/journals/${entryDate}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", "X-Journal-Token": token },
+    body: JSON.stringify({ body }),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return response.json();
+}
+
+export async function resetJournals(): Promise<void> {
+  const response = await apiFetch("/api/journals/reset", { method: "POST" });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+}
+
 export async function deleteTask(id: string): Promise<void> {
   const response = await apiFetch(`/api/checklist/tasks/${id}`, { method: "DELETE" });
   if (!response.ok) {

@@ -98,6 +98,22 @@ def init_db() -> None:
                 body TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS journal_lock (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                salt TEXT NOT NULL,
+                verifier TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS journals (
+                entry_date TEXT PRIMARY KEY,
+                ciphertext TEXT NOT NULL,
+                nonce TEXT NOT NULL,
+                tag TEXT NOT NULL,
+                word_count INTEGER NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
         connection.execute(
@@ -360,4 +376,49 @@ def append_note(task_id: str, body: str) -> dict | None:
             (now, task_id),
         )
     return get_task(task_id)
+
+
+def get_journal_lock() -> dict | None:
+    with connect() as connection:
+        row = connection.execute("SELECT * FROM journal_lock WHERE id = 1").fetchone()
+    return row_to_dict(row)
+
+
+def create_journal_lock(salt: str, verifier: str) -> None:
+    with connect() as connection:
+        connection.execute(
+            "INSERT INTO journal_lock (id, salt, verifier, updated_at) VALUES (1, ?, ?, ?)",
+            (salt, verifier, utc_now()),
+        )
+
+
+def list_journal_rows() -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(
+            "SELECT * FROM journals ORDER BY entry_date DESC"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def save_journal_row(entry: dict) -> None:
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO journals (entry_date, ciphertext, nonce, tag, word_count, updated_at)
+            VALUES (:entry_date, :ciphertext, :nonce, :tag, :word_count, :updated_at)
+            ON CONFLICT(entry_date) DO UPDATE SET
+                ciphertext = excluded.ciphertext,
+                nonce = excluded.nonce,
+                tag = excluded.tag,
+                word_count = excluded.word_count,
+                updated_at = excluded.updated_at
+            """,
+            entry,
+        )
+
+
+def reset_journals() -> None:
+    with connect() as connection:
+        connection.execute("DELETE FROM journals")
+        connection.execute("DELETE FROM journal_lock")
 

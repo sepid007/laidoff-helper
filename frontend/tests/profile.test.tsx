@@ -228,6 +228,44 @@ describe("profile", () => {
     expect(container.textContent).toContain("Your profile is saved.");
   });
 
+  it("hides and shows the profile sidebar", async () => {
+    mockFetch(async (input) => {
+      const url = String(input);
+      if (url === "/api/profile") {
+        return jsonResponse({ name: "Alex Rivera", updated_at: "now" });
+      }
+      if (url === "/api/files") {
+        return jsonResponse({ files: [] });
+      }
+      if (url === "/api/checklist") {
+        return jsonResponse({ tasks: [] });
+      }
+      if (url === "/api/journals/status") {
+        return jsonResponse({ configured: false });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    const container = await render(<App />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const hide = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Hide profile",
+    );
+    expect(hide).toBeTruthy();
+    await act(async () => {
+      hide?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect((container.querySelector("#profile") as HTMLElement).hidden).toBe(true);
+    const show = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Show profile",
+    );
+    await act(async () => {
+      show?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect((container.querySelector("#profile") as HTMLElement).hidden).toBe(false);
+  });
+
   it("shows an error when name is blank", async () => {
     mockFetch(async () => jsonResponse({ detail: "Profile not found" }, 404));
     const container = await render(

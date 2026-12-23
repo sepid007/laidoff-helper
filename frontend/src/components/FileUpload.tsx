@@ -75,8 +75,8 @@ export default function FileUpload() {
   }
 
   return (
-    <Panel title="Termination files" className="files-panel">
-      <form onSubmit={handleSubmit}>
+    <Panel id="files" title="Termination files" className="files-panel files-compact">
+      <form className="files-form" onSubmit={handleSubmit}>
         <Field id="termination-file" label="Upload a signed or received file">
           <input
             id="termination-file"

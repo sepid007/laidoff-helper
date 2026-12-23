@@ -19,6 +19,31 @@ async function renderApp() {
 }
 
 describe("files", () => {
+  it("keeps termination files in a compact section", async () => {
+    mockFetch(async (input) => {
+      const url = String(input);
+      if (url === "/api/profile") {
+        return jsonResponse({ name: "Alex Rivera", updated_at: "now" });
+      }
+      if (url === "/api/files") {
+        return jsonResponse({ files: [] });
+      }
+      if (url === "/api/checklist") {
+        return jsonResponse({ tasks: [] });
+      }
+      if (url === "/api/journals/status") {
+        return jsonResponse({ configured: false });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    const container = await renderApp();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.querySelector("#files.files-compact")).toBeTruthy();
+    expect(container.querySelector("#termination-file")).toBeTruthy();
+  });
+
   it("asks for a profile before showing file upload", async () => {
     mockFetch(async () => jsonResponse({ detail: "Profile not found" }, 404));
     const container = await renderApp();
