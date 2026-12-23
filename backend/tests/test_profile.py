@@ -40,3 +40,14 @@ def test_blank_name_rejected(client: TestClient) -> None:
     response = client.put("/api/profile", json={"name": "   "})
     assert response.status_code == 400
     assert "Name is required" in response.json()["detail"]
+
+
+def test_profile_email_is_saved_and_treated_as_verified(client: TestClient) -> None:
+    saved = client.put(
+        "/api/profile",
+        json={"name": "Alex Rivera", "email": "alex@example.com"},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["email"] == "alex@example.com"
+    loaded = client.get("/api/profile")
+    assert loaded.json()["email"] == "alex@example.com"

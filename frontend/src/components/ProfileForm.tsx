@@ -15,6 +15,7 @@ export default function ProfileForm({ initial, onSaved }: Props) {
   const [lastEmployer, setLastEmployer] = useState(initial?.last_employer ?? "");
   const [lastDay, setLastDay] = useState(initial?.last_day_of_work ?? "");
   const [contact, setContact] = useState(initial?.contact_information ?? "");
+  const [email, setEmail] = useState(initial?.email ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(Boolean(initial));
@@ -37,12 +38,14 @@ export default function ProfileForm({ initial, onSaved }: Props) {
         last_employer: lastEmployer,
         last_day_of_work: lastDay,
         contact_information: contact,
+        email,
         notes,
       });
       setName(profile.name);
       setLastEmployer(profile.last_employer ?? "");
       setLastDay(profile.last_day_of_work ?? "");
       setContact(profile.contact_information ?? "");
+      setEmail(profile.email ?? "");
       setNotes(profile.notes ?? "");
       setSaved(true);
       setJustSaved(true);
@@ -84,6 +87,15 @@ export default function ProfileForm({ initial, onSaved }: Props) {
             onChange={(event) => setContact(event.target.value)}
           />
         </Field>
+        <Field id="email" label="Email address">
+          <input
+            id="email"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </Field>
+        <p className="hint">Reminders go to this address. Saving it treats it as verified.</p>
         <Field id="notes" label="Notes">
           <textarea
             id="notes"

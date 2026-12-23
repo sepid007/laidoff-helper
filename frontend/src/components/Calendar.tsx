@@ -1,0 +1,444 @@
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import FullCalendar, { type CalendarRef } from "@fullcalendar/react";
+import dayGridPlugin from "@fullcalendar/react/daygrid";
+import listPlugin from "@fullcalendar/react/list";
+import timeGridPlugin from "@fullcalendar/react/timegrid";
+import classicTheme from "@fullcalendar/react/themes/classic";
+import "@fullcalendar/react/skeleton.css";
+import "@fullcalendar/react/themes/classic/theme.css";
+import "@fullcalendar/react/themes/classic/palette.css";
+import "temporal-polyfill/global";
+import {
+  CalendarEvent,
+  CalendarEventInput,
+  FailedReminder,
+  ReminderOffset,
+  createEvent,
+  deleteEvent,
+  getProfile,
+  listEvents,
+  listFailedReminders,
+  sendTestEmail,
+  updateEvent,
+} from "../api";
+import Button from "./shared/Button";
+import Field from "./shared/Field";
+import Panel from "./shared/Panel";
+import StatusMessage from "./shared/StatusMessage";
+
+type Props = {
+  active?: boolean;
+};
+
+type ViewName = "month" | "week" | "list";
+
+const VIEW_MAP: Record<ViewName, string> = {
+  month: "dayGridMonth",
+  week: "timeGridWeek",
+  list: "listMonth",
+};
+
+const REMINDER_CHOICES: { offset: ReminderOffset; label: string }[] = [
+  { offset: "at_time", label: "At the event time" },
+  { offset: "15_minutes", label: "15 minutes before" },
+  { offset: "1_hour", label: "1 hour before" },
+  { offset: "1_day", label: "1 day before" },
+];
+
+function blankForm(): CalendarEventInput {
+  return {
+    event_type: "reminder",
+    title: "",
+    date: "",
+    time: "",
+    time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    notes: "",
+    contact_name: "",
+    contact_phone_or_link: "",
+    company: "",
+    role: "",
+    interviewer: "",
+    location_or_link: "",
+    reminders: ["1_hour"],
+  };
+}
+
+function formFromEvent(event: CalendarEvent): CalendarEventInput {
+  return {
+    event_type: event.event_type,
+    title: event.title,
+    date: event.date,
+    time: event.time,
+    time_zone: event.time_zone,
+    notes: event.notes ?? "",
+    contact_name: event.contact_name ?? "",
+    contact_phone_or_link: event.contact_phone_or_link ?? "",
+    company: event.company ?? "",
+    role: event.role ?? "",
+    interviewer: event.interviewer ?? "",
+    location_or_link: event.location_or_link ?? "",
+    reminders: event.reminders.map((reminder) => reminder.offset),
+  };
+}
+
+export default function Calendar({ active = true }: Props) {
+  const calendarRef = useRef<CalendarRef | null>(null);
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [failed, setFailed] = useState<FailedReminder[]>([]);
+  const [profileEmail, setProfileEmail] = useState("");
+  const [view, setView] = useState<ViewName>("month");
+  const [form, setForm] = useState<CalendarEventInput>(blankForm);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function load() {
+    setLoading(true);
+    setError("");
+    try {
+      const [loaded, failedReminders, profile] = await Promise.all([
+        listEvents(),
+        listFailedReminders(),
+        getProfile(),
+      ]);
+      setEvents(loaded);
+      setFailed(failedReminders);
+      setProfileEmail(profile?.email ?? "");
+      const eventId = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("event");
+      const match = loaded.find((event) => event.id === eventId);
+      if (match) {
+        openEdit(match);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load calendar");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (active) {
+      void load();
+    }
+  }, [active]);
+
+  useEffect(() => {
+    calendarRef.current?.getApi().changeView(VIEW_MAP[view]);
+  }, [view]);
+
+  const calendarEvents = useMemo(
+    () =>
+      events.map((event) => ({
+        id: event.id,
+        title: event.title,
+        start: `${event.date}T${event.time}:00`,
+      })),
+    [events],
+  );
+
+  function openCreate() {
+    setEditingId(null);
+    setForm(blankForm());
+    setFormOpen(true);
+    setNotice("");
+    setError("");
+  }
+
+  async function handleTestEmail() {
+    setError("");
+    setNotice("");
+    try {
+      await sendTestEmail();
+      setNotice("Test email sent.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send test email");
+    }
+  }
+
+  function openEdit(event: CalendarEvent) {
+    setEditingId(event.id);
+    setForm(formFromEvent(event));
+    setFormOpen(true);
+    setNotice("");
+    setError("");
+  }
+
+  function updateField<K extends keyof CalendarEventInput>(key: K, value: CalendarEventInput[K]) {
+    setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  async function handleSubmit(submitEvent: FormEvent) {
+    submitEvent.preventDefault();
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      if (editingId) {
+        await updateEvent(editingId, form);
+        setNotice("Event updated.");
+      } else {
+        await createEvent(form);
+        setNotice("Event saved.");
+      }
+      setFormOpen(false);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save event");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!editingId) {
+      return;
+    }
+    if (!window.confirm("Delete this event?")) {
+      return;
+    }
+    setError("");
+    try {
+      await deleteEvent(editingId);
+      setFormOpen(false);
+      setEditingId(null);
+      setNotice("Event deleted.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete event");
+    }
+  }
+
+  function toggleReminder(offset: ReminderOffset) {
+    const current = form.reminders ?? [];
+    const next = current.includes(offset)
+      ? current.filter((item) => item !== offset)
+      : [...current, offset];
+    updateField("reminders", next);
+  }
+
+  return (
+    <Panel id="calendar" title="Calendar" className="calendar-panel">
+      <div className="calendar-toolbar">
+        <div className="calendar-views" role="group" aria-label="Calendar views">
+          {(["month", "week", "list"] as ViewName[]).map((name) => (
+            <Button
+              key={name}
+              variant={view === name ? "primary" : "secondary"}
+              aria-pressed={view === name}
+              onClick={() => setView(name)}
+            >
+              {name === "month" ? "Month" : name === "week" ? "Week" : "List"}
+            </Button>
+          ))}
+        </div>
+        <div className="calendar-form-actions">
+          <Button variant="secondary" onClick={() => void handleTestEmail()}>
+            Send test email
+          </Button>
+          <Button onClick={openCreate}>New event</Button>
+        </div>
+      </div>
+
+      {!profileEmail ? (
+        <StatusMessage
+          kind="notice"
+          message="Save an email address in Profile first."
+        />
+      ) : null}
+
+      {failed.length > 0 ? (
+        <div className="calendar-failed">
+          <h3>Failed reminders</h3>
+          <ul>
+            {failed.map((reminder) => (
+              <li key={reminder.id}>
+                {reminder.title} could not be sent. The app will retry.
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className="calendar-view" data-view={view}>
+        <FullCalendar
+          ref={calendarRef}
+          plugins={[classicTheme, dayGridPlugin, timeGridPlugin, listPlugin]}
+          initialView={VIEW_MAP[view]}
+          headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
+          height="auto"
+          events={calendarEvents}
+          eventClick={(info) => {
+            const match = events.find((event) => event.id === info.event.id);
+            if (match) {
+              openEdit(match);
+            }
+          }}
+        />
+      </div>
+
+      {loading ? <StatusMessage kind="loading" message="Loading calendar..." /> : null}
+      {!loading && events.length === 0 ? (
+        <StatusMessage kind="empty" message="No events yet." />
+      ) : null}
+
+      {events.length > 0 ? (
+        <ul className="calendar-event-list">
+          {events.map((event) => (
+            <li key={event.id}>
+              <p>
+                <strong>{event.title}</strong>
+                <span>
+                  {event.date} {event.time} {event.time_zone}
+                </span>
+              </p>
+              <Button variant="secondary" onClick={() => openEdit(event)}>
+                {`Edit ${event.title}`}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {formOpen ? (
+        <form id="event-form" className="calendar-form" onSubmit={handleSubmit}>
+          <h3>{editingId ? "Edit event" : "New event"}</h3>
+          <Field id="event-type" label="Type">
+            <select
+              id="event-type"
+              value={form.event_type}
+              onChange={(change) =>
+                updateField("event_type", change.target.value as CalendarEventInput["event_type"])
+              }
+            >
+              <option value="reminder">Reminder</option>
+              <option value="call">Call</option>
+              <option value="interview">Interview</option>
+              <option value="other">Other</option>
+            </select>
+          </Field>
+          <Field id="event-title" label="Title">
+            <input
+              id="event-title"
+              value={form.title}
+              onChange={(change) => updateField("title", change.target.value)}
+            />
+          </Field>
+          <Field id="event-date" label="Date">
+            <input
+              id="event-date"
+              type="date"
+              value={form.date}
+              onChange={(change) => updateField("date", change.target.value)}
+            />
+          </Field>
+          <Field id="event-time" label="Time">
+            <input
+              id="event-time"
+              type="time"
+              value={form.time}
+              onChange={(change) => updateField("time", change.target.value)}
+            />
+          </Field>
+          <Field id="event-time-zone" label="Time zone">
+            <input
+              id="event-time-zone"
+              value={form.time_zone}
+              onChange={(change) => updateField("time_zone", change.target.value)}
+            />
+          </Field>
+          <Field id="event-notes" label="Notes">
+            <textarea
+              id="event-notes"
+              rows={3}
+              value={form.notes ?? ""}
+              onChange={(change) => updateField("notes", change.target.value)}
+            />
+          </Field>
+          {form.event_type === "call" ? (
+            <>
+              <Field id="event-contact-name" label="Contact name">
+                <input
+                  id="event-contact-name"
+                  value={form.contact_name ?? ""}
+                  onChange={(change) => updateField("contact_name", change.target.value)}
+                />
+              </Field>
+              <Field id="event-contact" label="Phone number or link">
+                <input
+                  id="event-contact"
+                  value={form.contact_phone_or_link ?? ""}
+                  onChange={(change) => updateField("contact_phone_or_link", change.target.value)}
+                />
+              </Field>
+            </>
+          ) : null}
+          {form.event_type === "interview" ? (
+            <>
+              <Field id="event-company" label="Company">
+                <input
+                  id="event-company"
+                  value={form.company ?? ""}
+                  onChange={(change) => updateField("company", change.target.value)}
+                />
+              </Field>
+              <Field id="event-role" label="Role">
+                <input
+                  id="event-role"
+                  value={form.role ?? ""}
+                  onChange={(change) => updateField("role", change.target.value)}
+                />
+              </Field>
+              <Field id="event-interviewer" label="Interviewer">
+                <input
+                  id="event-interviewer"
+                  value={form.interviewer ?? ""}
+                  onChange={(change) => updateField("interviewer", change.target.value)}
+                />
+              </Field>
+              <Field id="event-location" label="Location or link">
+                <input
+                  id="event-location"
+                  value={form.location_or_link ?? ""}
+                  onChange={(change) => updateField("location_or_link", change.target.value)}
+                />
+              </Field>
+            </>
+          ) : null}
+          <fieldset className="calendar-reminders">
+            <legend>Email reminders</legend>
+            {REMINDER_CHOICES.map((choice) => (
+              <label key={choice.offset}>
+                <input
+                  type="checkbox"
+                  checked={(form.reminders ?? []).includes(choice.offset)}
+                  onChange={() => toggleReminder(choice.offset)}
+                />
+                {choice.label}
+              </label>
+            ))}
+          </fieldset>
+          <div className="calendar-form-actions">
+            <Button type="submit" disabled={saving}>
+              Save event
+            </Button>
+            <Button variant="secondary" onClick={() => setFormOpen(false)}>
+              Cancel
+            </Button>
+            {editingId ? (
+              <Button variant="danger" onClick={() => void handleDelete()}>
+                Delete event
+              </Button>
+            ) : null}
+          </div>
+        </form>
+      ) : null}
+
+      {saving ? <StatusMessage kind="loading" message="Saving event..." /> : null}
+      {notice ? <StatusMessage kind="notice" message={notice} /> : null}
+      {error ? <StatusMessage kind="error" className="error" message={error} /> : null}
+    </Panel>
+  );
+}

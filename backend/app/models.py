@@ -6,6 +6,7 @@ class ProfileIn(BaseModel):
     last_employer: str | None = None
     last_day_of_work: str | None = None
     contact_information: str | None = None
+    email: str | None = None
     notes: str | None = None
 
 
@@ -70,6 +71,7 @@ class JournalTokenOut(BaseModel):
 
 class JournalIn(BaseModel):
     body: str = ""
+    local_today: str | None = None
 
 
 class JournalOut(BaseModel):
@@ -81,3 +83,63 @@ class JournalOut(BaseModel):
 
 class JournalListOut(BaseModel):
     journals: list[JournalOut]
+
+
+class EventIn(BaseModel):
+    event_type: str = ""
+    title: str = ""
+    date: str = ""
+    time: str = ""
+    time_zone: str = ""
+    notes: str | None = None
+    contact_name: str | None = None
+    contact_phone_or_link: str | None = None
+    company: str | None = None
+    role: str | None = None
+    interviewer: str | None = None
+    location_or_link: str | None = None
+    reminders: list[str] | None = None
+
+
+class ReminderOut(BaseModel):
+    id: str
+    event_id: str
+    offset: str
+    send_at_utc: str
+    status: str
+    sent_at: str | None = None
+
+
+class EventOut(BaseModel):
+    id: str
+    event_type: str
+    title: str
+    date: str
+    time: str
+    starts_at_utc: str
+    time_zone: str
+    notes: str | None = None
+    contact_name: str | None = None
+    contact_phone_or_link: str | None = None
+    company: str | None = None
+    role: str | None = None
+    interviewer: str | None = None
+    location_or_link: str | None = None
+    reminders: list[ReminderOut] = []
+
+
+class EventListOut(BaseModel):
+    events: list[EventOut]
+
+
+class FailedReminderOut(BaseModel):
+    id: str
+    event_id: str
+    title: str
+    offset: str
+    send_at_utc: str
+    status: str
+
+
+class FailedReminderListOut(BaseModel):
+    reminders: list[FailedReminderOut]

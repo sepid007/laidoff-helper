@@ -179,7 +179,9 @@ a {
   gap: 0.65rem;
 }
 
-.page-side[hidden] {
+.page-side[hidden],
+.page-main[hidden],
+.page-main > [hidden] {
   display: none;
 }
 
@@ -216,6 +218,86 @@ a {
   margin-top: 0;
 }
 
+.dictation-box {
+  position: relative;
+}
+
+.dictation-box textarea {
+  padding-right: 6.5rem;
+  padding-bottom: 2.6rem;
+}
+
+.dictation-mic {
+  position: absolute;
+  right: 0.55rem;
+  bottom: 0.55rem;
+  margin-top: 0;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #8b93a1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #1f2024;
+  font-size: 0.9rem;
+}
+
+.dictation-mic:hover:not(:disabled) {
+  background: #f4f5f6;
+}
+
+.dictation-mic.is-listening {
+  background: #dde3ff;
+  border-color: #1f2024;
+  color: #1f2024;
+  font-weight: 600;
+}
+
+.dictation-notice {
+  margin-bottom: 0.75rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid #e6e7ea;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.dictation-notice p {
+  margin: 0;
+}
+
+.dictation-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.dictation-notice-actions button {
+  margin-top: 0;
+}
+
+.journal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+}
+
+.journal-actions button {
+  margin-top: 0;
+}
+
+.journal-new-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+}
+
+.journal-new-day .hint {
+  margin: 0;
+}
+
 .journal-list {
   margin: 0.75rem 0 0;
   padding: 0;
@@ -244,7 +326,7 @@ a {
   }
 
   .page-layout {
-    grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     align-items: start;
   }
 
@@ -537,6 +619,125 @@ li {
 .file-list li {
   padding: 0.55rem 0;
   border-bottom: 1px solid var(--border);
+}
+
+.calendar-toolbar,
+.calendar-form-actions,
+.calendar-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.calendar-toolbar {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.calendar-panel,
+.calendar-view {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.calendar-view {
+  overflow-x: auto;
+}
+
+.calendar-view > div {
+  min-width: 0;
+  color: #1f2024;
+}
+
+.calendar-view[data-view="week"] > div {
+  min-width: 42rem;
+}
+
+.calendar-event-list {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar-event-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.calendar-event-list p {
+  margin: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.calendar-event-list span {
+  color: var(--muted);
+}
+
+.calendar-form {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.calendar-reminders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.calendar-reminders legend {
+  padding: 0 0.35rem;
+  font-weight: 600;
+}
+
+.calendar-reminders label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.calendar-reminders input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.calendar-failed {
+  margin-top: 1rem;
+}
+
+@media (max-width: 375px) {
+  .calendar-toolbar,
+  .calendar-form-actions {
+    align-items: stretch;
+  }
+
+  .calendar-views,
+  .calendar-form-actions {
+    width: 100%;
+  }
+
+  .calendar-views .button,
+  .calendar-form-actions .button,
+  .calendar-toolbar > .button {
+    flex: 1 1 auto;
+  }
 }
 
 .visually-hidden {

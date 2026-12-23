@@ -21,7 +21,7 @@ The user opens LaidOff Helper and sees a clean, uncluttered page. A navigation b
 **Acceptance Scenarios**:
 
 1. **Given** the LaidOff Helper page, **When** the user opens it, **Then** a navigation bar is shown and the page stays clean and uncluttered.
-2. **Given** the navigation bar, **When** the user chooses Profile, Termination files, First-week checklist, or Journals, **Then** that section is brought into view.
+2. **Given** the navigation bar, **When** the user chooses Profile, Termination files, First-week checklist, or Journals, **Then** each nav link shows only its own section.
 3. **Given** the profile sidebar is shown, **When** the user hides it, **Then** the profile sidebar is hidden and the user can show it again.
 4. **Given** termination files, **When** the user views the page, **Then** that section takes less space than it did before this change.
 
@@ -77,7 +77,7 @@ The user can write a journal for a day. A day's journal can contain up to 1,000 
 ### Functional Requirements
 
 - **FR-001**: The page MUST stay clean and clear, with few controls visible at once.
-- **FR-002**: The page MUST have a navigation bar that moves the user to Profile, Termination files, First-week checklist, and Journals.
+- **FR-002**: The page MUST have a navigation bar that moves the user to Profile, Termination files, First-week checklist, and Journals. each nav link shows only its own section.
 - **FR-003**: The profile MUST appear as a sidebar.
 - **FR-004**: Users MUST be able to hide and show the profile sidebar.
 - **FR-005**: Termination files MUST take less space on the page than before this change.

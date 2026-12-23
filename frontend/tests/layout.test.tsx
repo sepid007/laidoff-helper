@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import styles from "../src/styles.css?raw";
 
 describe("page layout", () => {
-  it("stacks the page on a narrow screen and uses two columns on a wide screen", () => {
+  it("keeps the visible section full width on narrow and wide screens", () => {
     expect(styles).toMatch(/\.page-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
     expect(styles).toMatch(
-      /@media \(min-width: 900px\)\s*\{[\s\S]*\.page-layout\s*\{[^}]*grid-template-columns:\s*minmax\(280px,\s*340px\) minmax\(0,\s*1fr\)/,
+      /@media \(min-width: 900px\)\s*\{[\s\S]*\.page-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/,
     );
     expect(styles).toMatch(/\.checklist-grid-wrap\s*\{[^}]*overflow-x:\s*auto/);
   });

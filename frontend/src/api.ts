@@ -4,6 +4,7 @@ export type Profile = {
   last_day_of_work?: string | null;
   contact_information?: string | null;
   notes?: string | null;
+  email?: string | null;
   updated_at?: string;
 };
 
@@ -195,16 +196,36 @@ export async function listJournals(token: string): Promise<Journal[]> {
   return body.journals ?? [];
 }
 
-export async function saveJournal(token: string, entryDate: string, body: string): Promise<Journal> {
+export async function saveJournal(
+  token: string,
+  entryDate: string,
+  body: string,
+  localToday: string,
+  keepalive = false,
+): Promise<Journal | null> {
   const response = await apiFetch(`/api/journals/${entryDate}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", "X-Journal-Token": token },
-    body: JSON.stringify({ body }),
+    body: JSON.stringify({ body, local_today: localToday }),
+    keepalive,
   });
   if (!response.ok) {
     throw new Error(await readError(response));
   }
+  if (response.status === 204) {
+    return null;
+  }
   return response.json();
+}
+
+export async function deleteJournal(token: string, entryDate: string): Promise<void> {
+  const response = await apiFetch(`/api/journals/${entryDate}`, {
+    method: "DELETE",
+    headers: { "X-Journal-Token": token },
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
 }
 
 export async function resetJournals(): Promise<void> {
@@ -212,6 +233,116 @@ export async function resetJournals(): Promise<void> {
   if (!response.ok) {
     throw new Error(await readError(response));
   }
+}
+
+export type ReminderOffset = "at_time" | "15_minutes" | "1_hour" | "1_day";
+
+export type CalendarReminder = {
+  id: string;
+  event_id: string;
+  offset: ReminderOffset;
+  send_at_utc: string;
+  status: string;
+  sent_at?: string | null;
+};
+
+export type CalendarEvent = {
+  id: string;
+  event_type: "reminder" | "call" | "interview" | "other";
+  title: string;
+  date: string;
+  time: string;
+  starts_at_utc: string;
+  time_zone: string;
+  notes?: string | null;
+  contact_name?: string | null;
+  contact_phone_or_link?: string | null;
+  company?: string | null;
+  role?: string | null;
+  interviewer?: string | null;
+  location_or_link?: string | null;
+  reminders: CalendarReminder[];
+};
+
+export type CalendarEventInput = {
+  event_type: CalendarEvent["event_type"];
+  title: string;
+  date: string;
+  time: string;
+  time_zone: string;
+  notes?: string;
+  contact_name?: string;
+  contact_phone_or_link?: string;
+  company?: string;
+  role?: string;
+  interviewer?: string;
+  location_or_link?: string;
+  reminders?: ReminderOffset[];
+};
+
+export async function listEvents(): Promise<CalendarEvent[]> {
+  const response = await apiFetch("/api/events");
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  const body = await response.json();
+  return body.events ?? [];
+}
+
+export async function createEvent(event: CalendarEventInput): Promise<CalendarEvent> {
+  const response = await apiFetch("/api/events", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(event),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return response.json();
+}
+
+export async function updateEvent(id: string, event: CalendarEventInput): Promise<CalendarEvent> {
+  const response = await apiFetch(`/api/events/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(event),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return response.json();
+}
+
+export async function deleteEvent(id: string): Promise<void> {
+  const response = await apiFetch(`/api/events/${id}`, { method: "DELETE" });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+}
+
+export async function sendTestEmail(): Promise<void> {
+  const response = await apiFetch("/api/email/test", { method: "POST" });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+}
+
+export type FailedReminder = {
+  id: string;
+  event_id: string;
+  title: string;
+  offset: string;
+  send_at_utc: string;
+  status: string;
+};
+
+export async function listFailedReminders(): Promise<FailedReminder[]> {
+  const response = await apiFetch("/api/reminders/failed");
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  const body = await response.json();
+  return body.reminders ?? [];
 }
 
 export async function deleteTask(id: string): Promise<void> {

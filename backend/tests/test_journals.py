@@ -81,14 +81,19 @@ def test_journal_word_limit_and_reset(client: TestClient) -> None:
     assert ok.json()["word_count"] == 1000
 
     too_long = client.put(
-        "/api/journals/2026-12-24",
-        json={"body": " ".join(["word"] * 1001)},
+        "/api/journals/2026-12-22",
+        json={"body": " ".join(["word"] * 1001), "local_today": "2026-12-23"},
         headers=headers,
     )
     assert too_long.status_code == 400
 
-    blank = client.put("/api/journals/2026-12-24", json={"body": "  "}, headers=headers)
-    assert blank.status_code == 400
+    blank = client.put(
+        "/api/journals/2026-12-23",
+        json={"body": "  ", "local_today": "2026-12-23"},
+        headers=headers,
+    )
+    assert blank.status_code == 204
+    assert client.get("/api/journals", headers=headers).json()["journals"] == []
 
     reset = client.post("/api/journals/reset")
     assert reset.status_code == 204
@@ -97,3 +102,98 @@ def test_journal_word_limit_and_reset(client: TestClient) -> None:
     with db.connect() as connection:
         count = connection.execute("SELECT COUNT(*) AS count FROM journals").fetchone()
     assert count["count"] == 0
+
+
+def _headers(client: TestClient) -> dict:
+    save_profile(client)
+    client.post("/api/journals/setup", json={"password": "quiet-harbor"})
+    token = client.post("/api/journals/unlock", json={"password": "quiet-harbor"}).json()["token"]
+    return {"X-Journal-Token": token}
+
+
+def test_each_day_keeps_its_own_entry(client: TestClient) -> None:
+    headers = _headers(client)
+    first = client.put(
+        "/api/journals/2026-12-22",
+        json={"body": "Earlier day", "local_today": "2026-12-23"},
+        headers=headers,
+    )
+    second = client.put(
+        "/api/journals/2026-12-23",
+        json={"body": "Today", "local_today": "2026-12-23"},
+        headers=headers,
+    )
+    assert first.status_code == 200
+    assert second.status_code == 200
+    listed = client.get("/api/journals", headers=headers).json()["journals"]
+    assert [(item["entry_date"], item["body"]) for item in listed] == [
+        ("2026-12-23", "Today"),
+        ("2026-12-22", "Earlier day"),
+    ]
+
+
+def test_update_delete_and_refuse_future_dates(client: TestClient) -> None:
+    headers = _headers(client)
+    client.put(
+        "/api/journals/2026-12-22",
+        json={"body": "Earlier day", "local_today": "2026-12-23"},
+        headers=headers,
+    )
+    updated = client.put(
+        "/api/journals/2026-12-22",
+        json={"body": "Earlier day, revised", "local_today": "2026-12-23"},
+        headers=headers,
+    )
+    assert updated.status_code == 200
+    assert updated.json()["body"] == "Earlier day, revised"
+
+    future = client.put(
+        "/api/journals/2026-12-24",
+        json={"body": "Tomorrow", "local_today": "2026-12-23"},
+        headers=headers,
+    )
+    assert future.status_code == 400
+
+    locked = client.delete("/api/journals/2026-12-22")
+    assert locked.status_code == 401
+
+    deleted = client.delete("/api/journals/2026-12-22", headers=headers)
+    assert deleted.status_code == 204
+    assert client.get("/api/journals", headers=headers).json()["journals"] == []
+
+
+def test_existing_journal_text_keeps_its_date(client: TestClient) -> None:
+    headers = _headers(client)
+    saved = client.put(
+        "/api/journals/2026-12-20",
+        json={"body": "Already written", "local_today": "2026-12-23"},
+        headers=headers,
+    )
+    assert saved.status_code == 200
+    listed = client.get("/api/journals", headers=headers).json()["journals"]
+    assert listed[0]["entry_date"] == "2026-12-20"
+    assert listed[0]["body"] == "Already written"
+
+
+def test_existing_undated_journal_text_is_assigned_a_date(client: TestClient) -> None:
+    headers = _headers(client)
+    from backend.app.api.journals import _sessions
+    from backend.app.journal_crypto import encrypt
+
+    ciphertext, nonce, tag = encrypt(_sessions[headers["X-Journal-Token"]], "unknown", "Already written")
+    db.save_journal_row(
+        {
+            "entry_date": "unknown",
+            "ciphertext": ciphertext,
+            "nonce": nonce,
+            "tag": tag,
+            "word_count": 2,
+            "updated_at": "2026-12-20T12:00:00+00:00",
+        }
+    )
+    listed = client.get("/api/journals", headers=headers)
+    assert listed.status_code == 200
+    journals = listed.json()["journals"]
+    assert len(journals) == 1
+    assert journals[0]["body"] == "Already written"
+    assert journals[0]["entry_date"] == "2026-12-20"

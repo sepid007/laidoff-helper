@@ -3,16 +3,54 @@ import { Profile, getProfile } from "./api";
 import Button from "./components/shared/Button";
 import Checklist from "./components/Checklist";
 import FileUpload from "./components/FileUpload";
+import Calendar from "./components/Calendar";
 import Journals from "./components/Journals";
 import NavBar from "./components/NavBar";
 import ProfileForm from "./components/ProfileForm";
 import StatusMessage from "./components/shared/StatusMessage";
+
+const SECTIONS = ["#profile", "#files", "#checklist", "#journals", "#calendar"];
+
+function currentSection() {
+  const hash = window.location.hash.split("?")[0];
+  return SECTIONS.includes(hash) ? hash : "#profile";
+}
 
 export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [profileHidden, setProfileHidden] = useState(false);
+  const [section, setSection] = useState(currentSection());
+
+  useEffect(() => {
+    const toTop = () => {
+      window.scrollTo(0, 0);
+    };
+    const sync = () => {
+      setSection(currentSection());
+      toTop();
+      window.requestAnimationFrame(toTop);
+    };
+    if ("scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
+    }
+    toTop();
+    window.addEventListener("hashchange", sync);
+    window.addEventListener("popstate", sync);
+    window.addEventListener("sectionchange", sync);
+    return () => {
+      window.removeEventListener("hashchange", sync);
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("sectionchange", sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const frame = window.requestAnimationFrame(() => window.scrollTo(0, 0));
+    return () => window.cancelAnimationFrame(frame);
+  }, [section, ready]);
 
   async function loadProfile() {
     setError("");
@@ -63,7 +101,7 @@ export default function App() {
         />
       ) : null}
       <div className={profileHidden ? "page-layout profile-hidden" : "page-layout"}>
-        <div id="profile" className="page-side" hidden={profileHidden}>
+        <div id="profile" className="page-side" hidden={profileHidden || section !== "#profile"}>
           <Button
             type="button"
             variant="secondary"
@@ -73,7 +111,7 @@ export default function App() {
           </Button>
           <ProfileForm initial={profile} onSaved={setProfile} />
         </div>
-        <div className="page-main">
+        <div className="page-main" hidden={section === "#profile" && !profileHidden}>
           {profileHidden ? (
             <Button
               type="button"
@@ -85,9 +123,18 @@ export default function App() {
           ) : null}
           {profile ? (
             <>
-              <FileUpload />
-              <Checklist />
-              <Journals />
+              <div hidden={section !== "#files"}>
+                <FileUpload />
+              </div>
+              <div hidden={section !== "#checklist"}>
+                <Checklist />
+              </div>
+              <div hidden={section !== "#journals"}>
+                <Journals active={section === "#journals"} />
+              </div>
+              <div hidden={section !== "#calendar"}>
+                <Calendar active={section === "#calendar"} />
+              </div>
             </>
           ) : (
             <StatusMessage kind="empty" message="Save a profile with your name first." />

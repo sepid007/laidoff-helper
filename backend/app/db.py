@@ -114,11 +114,43 @@ def init_db() -> None:
                 word_count INTEGER NOT NULL,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS calendar_events (
+                id TEXT PRIMARY KEY,
+                event_type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                starts_at_utc TEXT NOT NULL,
+                time_zone TEXT NOT NULL,
+                notes TEXT,
+                contact_name TEXT,
+                contact_phone_or_link TEXT,
+                company TEXT,
+                role TEXT,
+                interviewer TEXT,
+                location_or_link TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS email_reminders (
+                id TEXT PRIMARY KEY,
+                event_id TEXT NOT NULL REFERENCES calendar_events(id) ON DELETE CASCADE,
+                offset TEXT NOT NULL,
+                send_at_utc TEXT NOT NULL,
+                status TEXT NOT NULL,
+                sent_at TEXT,
+                UNIQUE (event_id, offset)
+            );
             """
         )
         connection.execute(
             "UPDATE checklist_tasks SET status = 'not_started' WHERE status = 'not_done'"
         )
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(profile)").fetchall()
+        }
+        if "email" not in columns:
+            connection.execute("ALTER TABLE profile ADD COLUMN email TEXT")
 
 
 def row_to_dict(row: sqlite3.Row | None) -> dict | None:
@@ -145,12 +177,17 @@ def save_profile(payload: dict) -> dict:
         except ValueError as exc:
             raise ValueError("Last day of work must use YYYY-MM-DD") from exc
 
+    email = (payload.get("email") or "").strip() or None
+    if email and ("@" not in email or "." not in email.split("@")[-1]):
+        raise ValueError("Email address is not valid")
+
     record = {
         "id": 1,
         "name": name,
         "last_employer": (payload.get("last_employer") or "").strip() or None,
         "last_day_of_work": last_day,
         "contact_information": (payload.get("contact_information") or "").strip() or None,
+        "email": email,
         "notes": (payload.get("notes") or "").strip() or None,
         "updated_at": utc_now(),
     }
@@ -159,16 +196,17 @@ def save_profile(payload: dict) -> dict:
             """
             INSERT INTO profile (
                 id, name, last_employer, last_day_of_work,
-                contact_information, notes, updated_at
+                contact_information, email, notes, updated_at
             ) VALUES (
                 :id, :name, :last_employer, :last_day_of_work,
-                :contact_information, :notes, :updated_at
+                :contact_information, :email, :notes, :updated_at
             )
             ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 last_employer = excluded.last_employer,
                 last_day_of_work = excluded.last_day_of_work,
                 contact_information = excluded.contact_information,
+                email = excluded.email,
                 notes = excluded.notes,
                 updated_at = excluded.updated_at
             """,
@@ -417,8 +455,122 @@ def save_journal_row(entry: dict) -> None:
         )
 
 
+def delete_journal_row(entry_date: str) -> None:
+    with connect() as connection:
+        connection.execute("DELETE FROM journals WHERE entry_date = ?", (entry_date,))
+
+
 def reset_journals() -> None:
     with connect() as connection:
         connection.execute("DELETE FROM journals")
         connection.execute("DELETE FROM journal_lock")
+
+
+EVENT_TYPES = {"reminder", "call", "interview", "other"}
+REMINDER_OFFSETS = {"at_time", "15_minutes", "1_hour", "1_day"}
+
+
+def _event_with_reminders(connection: sqlite3.Connection, row: sqlite3.Row) -> dict:
+    event = dict(row)
+    reminders = connection.execute(
+        """
+        SELECT id, event_id, offset, send_at_utc, status, sent_at
+        FROM email_reminders
+        WHERE event_id = ? AND status != 'canceled'
+        ORDER BY send_at_utc, offset
+        """,
+        (event["id"],),
+    ).fetchall()
+    event["reminders"] = [dict(item) for item in reminders]
+    return event
+
+
+def list_events() -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT *
+            FROM calendar_events
+            ORDER BY created_at, rowid
+            """
+        ).fetchall()
+        return [_event_with_reminders(connection, row) for row in rows]
+
+
+def get_event(event_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM calendar_events WHERE id = ?",
+            (event_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return _event_with_reminders(connection, row)
+
+
+def save_event(record: dict) -> dict:
+    now = utc_now()
+    event_id = record.get("id") or uuid.uuid4().hex
+    existing = get_event(event_id)
+    payload = {
+        "id": event_id,
+        "event_type": record["event_type"],
+        "title": record["title"],
+        "starts_at_utc": record["starts_at_utc"],
+        "time_zone": record["time_zone"],
+        "notes": record.get("notes"),
+        "contact_name": record.get("contact_name"),
+        "contact_phone_or_link": record.get("contact_phone_or_link"),
+        "company": record.get("company"),
+        "role": record.get("role"),
+        "interviewer": record.get("interviewer"),
+        "location_or_link": record.get("location_or_link"),
+        "created_at": existing["created_at"] if existing else now,
+        "updated_at": now,
+    }
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO calendar_events (
+                id, event_type, title, starts_at_utc, time_zone, notes,
+                contact_name, contact_phone_or_link, company, role, interviewer,
+                location_or_link, created_at, updated_at
+            ) VALUES (
+                :id, :event_type, :title, :starts_at_utc, :time_zone, :notes,
+                :contact_name, :contact_phone_or_link, :company, :role, :interviewer,
+                :location_or_link, :created_at, :updated_at
+            )
+            ON CONFLICT(id) DO UPDATE SET
+                event_type = excluded.event_type,
+                title = excluded.title,
+                starts_at_utc = excluded.starts_at_utc,
+                time_zone = excluded.time_zone,
+                notes = excluded.notes,
+                contact_name = excluded.contact_name,
+                contact_phone_or_link = excluded.contact_phone_or_link,
+                company = excluded.company,
+                role = excluded.role,
+                interviewer = excluded.interviewer,
+                location_or_link = excluded.location_or_link,
+                updated_at = excluded.updated_at
+            """,
+            payload,
+        )
+    saved = get_event(event_id)
+    assert saved is not None
+    return saved
+
+
+def delete_event(event_id: str) -> bool:
+    event = get_event(event_id)
+    if event is None:
+        return False
+    with connect() as connection:
+        connection.execute(
+            "UPDATE email_reminders SET status = 'canceled' WHERE event_id = ?",
+            (event_id,),
+        )
+        connection.execute("DELETE FROM email_reminders WHERE event_id = ?", (event_id,))
+        connection.execute("DELETE FROM calendar_events WHERE id = ?", (event_id,))
+    return True
 

@@ -3,12 +3,33 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app import emailer
 from backend.app.db import init_db
 from backend.app.main import app
 
 
+class FakeMailbox:
+    def __init__(self) -> None:
+        self.messages: list[dict[str, str]] = []
+        self.fail_next = False
+
+    def send(self, to_address: str, subject: str, text: str) -> None:
+        if self.fail_next:
+            self.fail_next = False
+            raise RuntimeError("Email send failed")
+        self.messages.append({"to": to_address, "subject": subject, "text": text})
+
+
 @pytest.fixture()
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+def mailbox() -> FakeMailbox:
+    box = FakeMailbox()
+    emailer.set_sender(box.send)
+    yield box
+    emailer.set_sender(None)
+
+
+@pytest.fixture()
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mailbox: FakeMailbox) -> TestClient:
     monkeypatch.setenv("LAIDOFF_DATA_DIR", str(tmp_path / "data"))
     init_db()
     with TestClient(app) as test_client:

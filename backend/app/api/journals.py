@@ -1,8 +1,8 @@
 import hmac
 import secrets
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Response
 
 from backend.app import db
 from backend.app.journal_crypto import decrypt, derive_key, encrypt, new_salt, verifier
@@ -35,6 +35,24 @@ def _open_session(key: bytes) -> str:
 
 def _word_count(body: str) -> int:
     return len(body.split())
+
+
+def _parse_date(value: str) -> date | None:
+    try:
+        parsed = datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+    if parsed.isoformat() != value:
+        return None
+    return parsed
+
+
+def _assigned_date(updated_at: str) -> str:
+    try:
+        saved = datetime.fromisoformat(updated_at)
+    except ValueError:
+        return date.today().isoformat()
+    return saved.astimezone().date().isoformat()
 
 
 @router.get("/journals/status", response_model=JournalStatusOut)
@@ -75,14 +93,36 @@ def list_journals(x_journal_token: str | None = Header(default=None)) -> dict:
     key = _key_for(x_journal_token)
     journals = []
     for row in db.list_journal_rows():
+        body = decrypt(key, row["entry_date"], row["ciphertext"], row["nonce"], row["tag"])
+        entry_date = row["entry_date"]
+        if _parse_date(entry_date) is None:
+            assigned_day = date.fromisoformat(_assigned_date(row["updated_at"]))
+            existing = {item["entry_date"] for item in db.list_journal_rows()}
+            while assigned_day.isoformat() in existing:
+                assigned_day -= timedelta(days=1)
+            assigned = assigned_day.isoformat()
+            ciphertext, nonce, tag = encrypt(key, assigned, body)
+            db.delete_journal_row(entry_date)
+            db.save_journal_row(
+                {
+                    "entry_date": assigned,
+                    "ciphertext": ciphertext,
+                    "nonce": nonce,
+                    "tag": tag,
+                    "word_count": row["word_count"],
+                    "updated_at": row["updated_at"],
+                }
+            )
+            entry_date = assigned
         journals.append(
             {
-                "entry_date": row["entry_date"],
-                "body": decrypt(key, row["entry_date"], row["ciphertext"], row["nonce"], row["tag"]),
+                "entry_date": entry_date,
+                "body": body,
                 "word_count": row["word_count"],
                 "updated_at": row["updated_at"],
             }
         )
+    journals.sort(key=lambda item: item["entry_date"], reverse=True)
     return {"journals": journals}
 
 
@@ -94,13 +134,21 @@ def save_journal(
 ) -> dict:
     _gate()
     key = _key_for(x_journal_token)
-    try:
-        datetime.strptime(entry_date, "%Y-%m-%d")
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Journal date must use YYYY-MM-DD") from exc
-    body = payload.body.strip()
-    if not body:
-        raise HTTPException(status_code=400, detail="Journal text is required")
+    parsed = _parse_date(entry_date)
+    if parsed is None:
+        raise HTTPException(status_code=400, detail="Journal date must use YYYY-MM-DD")
+    local_today = date.today()
+    if payload.local_today is not None:
+        parsed_today = _parse_date(payload.local_today)
+        if parsed_today is None:
+            raise HTTPException(status_code=400, detail="Local today must use YYYY-MM-DD")
+        local_today = parsed_today
+    if parsed > local_today:
+        raise HTTPException(status_code=400, detail="Journals cannot be written for a future date.")
+    body = payload.body
+    if not body.strip():
+        db.delete_journal_row(entry_date)
+        return Response(status_code=204)
     count = _word_count(body)
     if count > MAX_WORDS:
         raise HTTPException(status_code=400, detail="A journal can have up to 1,000 words.")
@@ -122,6 +170,16 @@ def save_journal(
         "word_count": count,
         "updated_at": now,
     }
+
+
+@router.delete("/journals/{entry_date}", status_code=204)
+def delete_journal(entry_date: str, x_journal_token: str | None = Header(default=None)) -> Response:
+    _gate()
+    _key_for(x_journal_token)
+    if _parse_date(entry_date) is None:
+        raise HTTPException(status_code=400, detail="Journal date must use YYYY-MM-DD")
+    db.delete_journal_row(entry_date)
+    return Response(status_code=204)
 
 
 @router.post("/journals/reset", status_code=204)

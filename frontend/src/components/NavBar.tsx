@@ -9,6 +9,7 @@ const LINKS = [
   { href: "#files", label: "Termination files" },
   { href: "#checklist", label: "First-week checklist" },
   { href: "#journals", label: "Journals" },
+  { href: "#calendar", label: "Calendar" },
 ];
 
 export default function NavBar({ onProfile }: Props) {
@@ -16,10 +17,19 @@ export default function NavBar({ onProfile }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    const sync = () => setCurrent(window.location.hash || "#profile");
+    const sync = () => {
+      const hash = window.location.hash;
+      setCurrent(LINKS.some((link) => link.href === hash) ? hash : "#profile");
+    };
     sync();
     window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
+    window.addEventListener("popstate", sync);
+    window.addEventListener("sectionchange", sync);
+    return () => {
+      window.removeEventListener("hashchange", sync);
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("sectionchange", sync);
+    };
   }, []);
 
   return (
@@ -40,7 +50,15 @@ export default function NavBar({ onProfile }: Props) {
             key={link.href}
             href={link.href}
             aria-current={current === link.href ? "page" : undefined}
-            onClick={() => {
+              onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                return;
+              }
+              event.preventDefault();
+              if (window.location.hash !== link.href) {
+                window.history.pushState(null, "", link.href);
+              }
+              window.dispatchEvent(new Event("sectionchange"));
               setCurrent(link.href);
               setMenuOpen(false);
               if (link.href === "#profile") {

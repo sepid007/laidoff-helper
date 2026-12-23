@@ -266,6 +266,40 @@ describe("profile", () => {
     expect((container.querySelector("#profile") as HTMLElement).hidden).toBe(false);
   });
 
+  it("asks for an email address and keeps the saved address", async () => {
+    const saved: { current: Record<string, string> | null } = { current: null };
+    mockFetch(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/profile" && init?.method === "PUT") {
+        const body = JSON.parse(String(init.body));
+        saved.current = { ...body, updated_at: "2026-12-23T16:00:00" };
+        return jsonResponse(saved.current);
+      }
+      if (url === "/api/profile") {
+        return saved.current
+          ? jsonResponse(saved.current)
+          : jsonResponse({ detail: "Profile not found" }, 404);
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    const container = await render(
+      <ProfileForm initial={null} onSaved={() => undefined} />,
+    );
+    expect(container.querySelector("#email")).toBeTruthy();
+    await act(async () => {
+      setInput(container.querySelector("#name") as HTMLInputElement, "Alex Rivera");
+      setInput(container.querySelector("#email") as HTMLInputElement, "alex@example.com");
+    });
+    await act(async () => {
+      container.querySelector("form")?.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+      await Promise.resolve();
+    });
+    expect(saved.current?.email).toBe("alex@example.com");
+    expect((container.querySelector("#email") as HTMLInputElement).value).toBe("alex@example.com");
+  });
+
   it("shows an error when name is blank", async () => {
     mockFetch(async () => jsonResponse({ detail: "Profile not found" }, 404));
     const container = await render(

@@ -1,16 +1,37 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 
-from backend.app.api import checklist, files, journals, profile
+from backend.app.api import checklist, events, files, journals, profile
 from backend.app.db import init_db
+from backend.app.envfile import load_env_file
+from backend.app.reminder_job import process_due_reminders
+
+
+async def reminder_loop() -> None:
+    while True:
+        try:
+            process_due_reminders()
+        except Exception:
+            pass
+        await asyncio.sleep(60)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    load_env_file()
     init_db()
-    yield
+    task = asyncio.create_task(reminder_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(title="LaidOff Helper", lifespan=lifespan)
@@ -18,6 +39,7 @@ app.include_router(profile.router, prefix="/api")
 app.include_router(files.router, prefix="/api")
 app.include_router(checklist.router, prefix="/api")
 app.include_router(journals.router, prefix="/api")
+app.include_router(events.router, prefix="/api")
 
 
 @app.middleware("http")
