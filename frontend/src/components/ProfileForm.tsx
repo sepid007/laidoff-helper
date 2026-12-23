@@ -1,5 +1,9 @@
 import { FormEvent, useState } from "react";
 import { Profile, saveProfile } from "../api";
+import Button from "./shared/Button";
+import Field from "./shared/Field";
+import Panel from "./shared/Panel";
+import StatusMessage from "./shared/StatusMessage";
 
 type Props = {
   initial: Profile | null;
@@ -16,6 +20,7 @@ export default function ProfileForm({ initial, onSaved }: Props) {
   const [saved, setSaved] = useState(Boolean(initial));
   const [justSaved, setJustSaved] = useState(false);
   const [savedAt, setSavedAt] = useState(initial?.updated_at ?? "");
+  const [saving, setSaving] = useState(false);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -25,6 +30,7 @@ export default function ProfileForm({ initial, onSaved }: Props) {
       setError("Name is required");
       return;
     }
+    setSaving(true);
     try {
       const profile = await saveProfile({
         name: name.trim(),
@@ -44,48 +50,57 @@ export default function ProfileForm({ initial, onSaved }: Props) {
       onSaved(profile);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save profile");
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
-    <section>
-      <h2>Profile</h2>
+    <Panel title="Profile" className="profile-panel">
       <p className="hint">Save your name first. Other details are optional.</p>
       <form onSubmit={handleSubmit}>
-        <label htmlFor="name">Name</label>
-        <input id="name" value={name} onChange={(event) => setName(event.target.value)} />
-        <label htmlFor="last-employer">Last employer</label>
-        <input
-          id="last-employer"
-          value={lastEmployer}
-          onChange={(event) => setLastEmployer(event.target.value)}
-        />
-        <label htmlFor="last-day">Last day of work</label>
-        <input
-          id="last-day"
-          type="date"
-          value={lastDay}
-          onChange={(event) => setLastDay(event.target.value)}
-        />
-        <label htmlFor="contact">Contact information</label>
-        <input
-          id="contact"
-          value={contact}
-          onChange={(event) => setContact(event.target.value)}
-        />
-        <label htmlFor="notes">Notes</label>
-        <textarea
-          id="notes"
-          rows={3}
-          value={notes}
-          onChange={(event) => setNotes(event.target.value)}
-        />
-        <button type="submit">Save profile</button>
+        <Field id="name" label="Name">
+          <input id="name" value={name} onChange={(event) => setName(event.target.value)} />
+        </Field>
+        <Field id="last-employer" label="Last employer">
+          <input
+            id="last-employer"
+            value={lastEmployer}
+            onChange={(event) => setLastEmployer(event.target.value)}
+          />
+        </Field>
+        <Field id="last-day" label="Last day of work">
+          <input
+            id="last-day"
+            type="date"
+            value={lastDay}
+            onChange={(event) => setLastDay(event.target.value)}
+          />
+        </Field>
+        <Field id="contact" label="Contact information">
+          <input
+            id="contact"
+            value={contact}
+            onChange={(event) => setContact(event.target.value)}
+          />
+        </Field>
+        <Field id="notes" label="Notes">
+          <textarea
+            id="notes"
+            rows={3}
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+          />
+        </Field>
+        <Button type="submit" disabled={saving}>
+          Save profile
+        </Button>
       </form>
-      {justSaved ? <p>Profile saved.</p> : null}
+      {saving ? <StatusMessage kind="loading" message="Saving profile..." /> : null}
+      {justSaved ? <StatusMessage kind="notice" message="Profile saved." /> : null}
       {saved && !justSaved ? <p>Your profile is saved.</p> : null}
       {savedAt ? <p className="hint">Last saved {savedAt}</p> : null}
-      {error ? <p className="error">{error}</p> : null}
-    </section>
+      {error ? <StatusMessage kind="error" className="error" message={error} /> : null}
+    </Panel>
   );
 }

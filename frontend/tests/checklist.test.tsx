@@ -161,6 +161,100 @@ function statusText(row: HTMLTableRowElement) {
 }
 
 describe("checklist datagrid", () => {
+  it("shows a loading state while checklist tasks are retrieved", async () => {
+    let release: (() => void) | null = null;
+    mockFetch(async (input) => {
+      const url = String(input);
+      if (url === "/api/profile") {
+        return jsonResponse({ name: "Alex Rivera", updated_at: "now" });
+      }
+      if (url === "/api/files") {
+        return jsonResponse({ files: [] });
+      }
+      if (url === "/api/checklist") {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return jsonResponse({ tasks: [] });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    const container = await renderApp();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("Loading checklist...");
+    await act(async () => {
+      release?.();
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("No tasks yet.");
+  });
+
+  it("shows an empty notes state and reuses shared checklist controls", async () => {
+    installChecklistApi(defaultTasks());
+    const container = await renderApp();
+    const row = taskRows(container)[0];
+    expect(container.querySelector(".checklist-panel .button")).toBeTruthy();
+    expect(row.querySelector(".status-empty")?.textContent).toContain("No notes yet.");
+  });
+
+  it("shows that a checklist change is in progress", async () => {
+    const api = installChecklistApi(defaultTasks());
+    const container = await renderApp();
+    const input = grid(container).querySelector("tr.entry-row input") as HTMLInputElement;
+    api.holdNextAdd();
+    await act(async () => {
+      setInput(input, "Held task");
+    });
+    await act(async () => {
+      pressEnter(input);
+    });
+    expect(container.textContent).toContain("Saving checklist...");
+    await act(async () => {
+      api.finishAdd();
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("Task added.");
+  });
+
+  it("shows an error when the checklist cannot be loaded and retries", async () => {
+    let fail = true;
+    mockFetch(async (input) => {
+      const url = String(input);
+      if (url === "/api/profile") {
+        return jsonResponse({ name: "Alex Rivera", updated_at: "now" });
+      }
+      if (url === "/api/files") {
+        return jsonResponse({ files: [] });
+      }
+      if (url === "/api/checklist" && fail) {
+        return jsonResponse({ detail: "Could not load checklist" }, 500);
+      }
+      if (url === "/api/checklist") {
+        return jsonResponse({ tasks: defaultTasks() });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    const container = await renderApp();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.querySelector(".checklist-panel .status-error")?.textContent).toContain(
+      "Could not load checklist",
+    );
+    fail = false;
+    const retry = Array.from(container.querySelectorAll(".checklist-panel button")).find(
+      (button) => button.textContent === "Try again",
+    );
+    await act(async () => {
+      retry?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(container.textContent).not.toContain("Could not load checklist");
+    expect(taskRows(container).length).toBe(4);
+  });
+
   it("hides the checklist until a profile is saved", async () => {
     mockFetch(async () => jsonResponse({ detail: "Profile not found" }, 404));
     const container = await renderApp();

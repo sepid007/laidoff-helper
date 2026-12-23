@@ -7,6 +7,10 @@ import {
   getChecklist,
   patchTask,
 } from "../api";
+import Button from "./shared/Button";
+import Field from "./shared/Field";
+import Panel from "./shared/Panel";
+import StatusMessage from "./shared/StatusMessage";
 
 const STATUS_LABELS: Record<ChecklistTask["status"], string> = {
   not_started: "Not started",
@@ -29,6 +33,9 @@ export default function Checklist() {
   const [notice, setNotice] = useState("");
   const [restriction, setRestriction] = useState("");
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
   const adding = useRef(false);
   const noting = useRef<Record<string, boolean>>({});
   const entryInput = useRef<HTMLInputElement>(null);
@@ -41,12 +48,25 @@ export default function Checklist() {
     setError("");
     setNotice("");
     setRestriction("");
+    setLoadFailed(false);
+  }
+
+  async function load() {
+    setLoading(true);
+    setLoadFailed(false);
+    setError("");
+    try {
+      await refresh();
+    } catch (err) {
+      setLoadFailed(true);
+      setError(err instanceof Error ? err.message : "Could not load checklist");
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
-    refresh().catch((err) => {
-      setError(err instanceof Error ? err.message : "Could not load checklist");
-    });
+    void load();
   }, []);
 
   async function handleEntryKey(event: KeyboardEvent<HTMLInputElement>) {
@@ -64,6 +84,7 @@ export default function Checklist() {
       return;
     }
     adding.current = true;
+    setBusy(true);
     try {
       await addTask(cleaned);
       setTitle("");
@@ -74,6 +95,7 @@ export default function Checklist() {
       setError(err instanceof Error ? err.message : "Could not add task");
     } finally {
       adding.current = false;
+      setBusy(false);
     }
   }
 
@@ -87,6 +109,7 @@ export default function Checklist() {
       setTasks((current) => current.map((item) => (item.id === task.id ? task : item)));
       return;
     }
+    setBusy(true);
     try {
       const updated = await patchTask(task.id, status);
       setTasks((current) => current.map((item) => (item.id === task.id ? updated : item)));
@@ -99,6 +122,8 @@ export default function Checklist() {
       } else {
         setError(message);
       }
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -113,6 +138,7 @@ export default function Checklist() {
       return;
     }
     noting.current[task.id] = true;
+    setBusy(true);
     try {
       const updated = await appendNote(task.id, cleaned);
       setTasks((current) => current.map((item) => (item.id === task.id ? updated : item)));
@@ -122,6 +148,7 @@ export default function Checklist() {
       setError(err instanceof Error ? err.message : "Could not add note");
     } finally {
       noting.current[task.id] = false;
+      setBusy(false);
     }
   }
 
@@ -131,6 +158,7 @@ export default function Checklist() {
       setRestriction("A done task cannot be removed");
       return;
     }
+    setBusy(true);
     try {
       await deleteTask(task.id);
       setNotice("Task removed.");
@@ -142,24 +170,37 @@ export default function Checklist() {
       } else {
         setError(message);
       }
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <section>
-      <h2>First-week checklist</h2>
+    <Panel title="First-week checklist" className="checklist-panel">
       <p className="hint">Type a task in the top row and press Enter.</p>
+      {loading ? <StatusMessage kind="loading" message="Loading checklist..." /> : null}
+      {busy ? <StatusMessage kind="loading" message="Saving checklist..." /> : null}
       {restriction ? (
-        <p className="restriction" role="alert">
-          {restriction}
-        </p>
+        <StatusMessage kind="restriction" className="restriction" message={restriction} />
       ) : null}
       {error ? (
-        <p className="error checklist-error" role="alert">
-          {error}
-        </p>
+        <StatusMessage
+          kind="error"
+          className="error checklist-error"
+          message={error}
+          onRetry={
+            loadFailed
+              ? () => {
+                  void load();
+                }
+              : undefined
+          }
+        />
       ) : null}
-      {notice ? <p className="checklist-notice">{notice}</p> : null}
+      {notice ? <StatusMessage kind="notice" className="checklist-notice" message={notice} /> : null}
+      {!loading && !loadFailed && tasks.length === 0 ? (
+        <StatusMessage kind="empty" message="No tasks yet." />
+      ) : null}
       <div className="checklist-grid-wrap">
       <table className="checklist-grid">
         <thead>
@@ -174,9 +215,7 @@ export default function Checklist() {
         <tbody>
           <tr className="entry-row">
             <td>
-              <label className="visually-hidden" htmlFor="task-title">
-                New task
-              </label>
+              <Field id="task-title" label="New task">
               <input
                 id="task-title"
                 ref={entryInput}
@@ -185,6 +224,7 @@ export default function Checklist() {
                 onChange={(event) => setTitle(event.target.value)}
                 onKeyDown={handleEntryKey}
               />
+              </Field>
             </td>
             <td>Not started</td>
             <td />
@@ -219,7 +259,9 @@ export default function Checklist() {
                       <li key={note.id}>{note.body}</li>
                     ))}
                   </ul>
-                ) : null}
+                ) : (
+                  <StatusMessage kind="empty" message="No notes yet." />
+                )}
                 <div className="note-entry">
                   <input
                     className="note-input"
@@ -240,13 +282,13 @@ export default function Checklist() {
               </td>
               <td>
                 {task.origin === "custom" ? (
-                  <button
+                  <Button
                     type="button"
-                    className="danger"
+                    variant="danger"
                     onClick={() => handleDelete(task)}
                   >
                     Remove
-                  </button>
+                  </Button>
                 ) : null}
               </td>
             </tr>
@@ -254,6 +296,6 @@ export default function Checklist() {
         </tbody>
       </table>
       </div>
-    </section>
+    </Panel>
   );
 }

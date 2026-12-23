@@ -1,13 +1,17 @@
 <!--
 Sync Impact Report
-- Version change: 1.0.0 → 1.1.0
+- Version change: 1.1.0 → 1.2.0
 - Modified principles: none (all existing principles retained unchanged)
 - Added sections:
-  - Technology Stack
+  - VI. UI Design
 - Removed sections: none
-- Follow-up TODOs: none
-- Related updates: Technology and Runtime Constraints, Development Workflow,
-  and Governance now reference the approved stack and the no-new-frameworks rule.
+- Follow-up TODOs:
+  - docs/design/DESIGN.md is currently empty.
+  - AGENTS.md and specs.md were not found. Existing feature plan.md and
+    spec.md files under specs/ remain the referenced plans and specifications.
+- Related updates: Development Workflow and Governance now require UI work
+  to follow the design document, WCAG AA contrast, the required viewport
+  widths, and shared components.
 -->
 
 # LaidOff Helper Constitution
@@ -61,6 +65,27 @@ without disproportionate complexity.
 **Rationale**: Fewer moving parts keep local macOS 12.5 setup reliable
 and reduce maintenance, upgrade, and supply-chain risk.
 
+### VI. UI Design
+All UI MUST follow `docs/design/DESIGN.md`. UI colors MUST meet WCAG AA
+contrast. Every UI MUST work at viewport widths of 375px and 1440px.
+Repeated interface patterns MUST reuse shared components.
+
+- Text and non-text UI MUST meet WCAG 2.2 Level AA contrast: at least
+  4.5:1 for normal text, at least 3:1 for large text, and at least 3:1
+  for user-interface components and graphical objects.
+- At 375px and at 1440px, every UI MUST remain usable, and its content
+  and controls MUST remain reachable without loss of function.
+- When an existing shared component already provides a needed UI
+  pattern, that shared component MUST be reused instead of creating a
+  duplicate.
+- UI work MUST respect `AGENTS.md` when that file exists, the existing
+  feature `plan.md` files, and the existing feature specifications under
+  `specs/`. A UI change MUST NOT contradict those documents.
+
+**Rationale**: One design source, readable contrast, usable narrow and
+wide layouts, and reused components keep the interface consistent and
+accessible.
+
 ## Technology and Runtime Constraints
 
 - Language: Python 3.12.
@@ -110,6 +135,11 @@ reviews predictable and prevents unapproved framework growth.
    3.12 on macOS 12.5.
 7. Confirm the change uses only the approved Technology Stack, unless
    the project owner has explicitly approved an additional framework.
+8. Confirm UI changes follow `docs/design/DESIGN.md`, meet WCAG AA
+   contrast, work at 375px and 1440px, reuse shared components, and
+   respect `AGENTS.md` when that file exists, the existing feature
+   `plan.md` files, and the existing feature specifications under
+   `specs/`.
 
 A feature is incomplete if any of these gates fail.
 
@@ -132,7 +162,9 @@ Versioning follows semantic versioning:
 Compliance review MUST check plans, tasks, and implementations against
 these principles before a feature is accepted. Complexity, extra
 dependencies, unapproved frameworks, Docker requirements, missing tests,
-and secret material MUST be treated as constitution violations until
-corrected or until an amendment explicitly changes the rule.
+secret material, and UI that ignores `docs/design/DESIGN.md`, fails
+WCAG AA contrast, fails at 375px or 1440px, or duplicates a shared
+component MUST be treated as constitution violations until corrected or
+until an amendment explicitly changes the rule.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-22
+**Version**: 1.2.0 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-23

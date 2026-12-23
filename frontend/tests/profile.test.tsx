@@ -67,6 +67,167 @@ describe("profile", () => {
     expect((reloaded.querySelector("#name") as HTMLInputElement).value).toBe("Alex Rivera");
   });
 
+  it("places the profile beside the files and checklist and reuses shared controls", async () => {
+    mockFetch(async (input) => {
+      const url = String(input);
+      if (url === "/api/profile") {
+        return jsonResponse({ name: "Alex Rivera", updated_at: "now" });
+      }
+      if (url === "/api/files") {
+        return jsonResponse({ files: [] });
+      }
+      if (url === "/api/checklist") {
+        return jsonResponse({ tasks: [] });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    const container = await render(<App />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const layout = container.querySelector(".page-layout");
+    expect(layout?.querySelector(".page-side .panel")).toBeTruthy();
+    expect(layout?.querySelector(".page-main .panel")).toBeTruthy();
+    expect(container.querySelector(".page-side .field")).toBeTruthy();
+    expect(container.querySelector(".page-side button.button")).toBeTruthy();
+  });
+
+  it("shows a loading state before the profile is known", async () => {
+    let release: (() => void) | null = null;
+    mockFetch(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = () => resolve(jsonResponse({ detail: "Profile not found" }, 404));
+        }),
+    );
+    const container = await render(<App />);
+    expect(container.querySelector(".status-loading")?.textContent).toContain("Loading...");
+    await act(async () => {
+      release?.();
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("Save a profile with your name first.");
+  });
+
+  it("shows that a profile save is in progress", async () => {
+    let release: (() => void) | null = null;
+    mockFetch(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/profile" && init?.method === "PUT") {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return jsonResponse({ name: "Alex Rivera", updated_at: "now" });
+      }
+      if (url === "/api/profile") {
+        return jsonResponse({ detail: "Profile not found" }, 404);
+      }
+      if (url === "/api/files") {
+        return jsonResponse({ files: [] });
+      }
+      if (url === "/api/checklist") {
+        return jsonResponse({ tasks: [] });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    const container = await render(<App />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      setInput(container.querySelector("#name") as HTMLInputElement, "Alex Rivera");
+    });
+    await act(async () => {
+      container.querySelector("form")?.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+    expect(container.textContent).toContain("Saving profile...");
+    await act(async () => {
+      release?.();
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("Profile saved.");
+  });
+
+  it("shows an empty profile state before a profile is saved", async () => {
+    mockFetch(async () => jsonResponse({ detail: "Profile not found" }, 404));
+    const container = await render(<App />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.querySelector(".status-empty")?.textContent).toContain(
+      "Save a profile with your name first.",
+    );
+  });
+
+  it("shows an error when the profile cannot be loaded and retries", async () => {
+    let fail = true;
+    mockFetch(async (input) => {
+      const url = String(input);
+      if (url === "/api/profile" && fail) {
+        return jsonResponse({ detail: "Could not load profile" }, 500);
+      }
+      if (url === "/api/profile") {
+        return jsonResponse({ name: "Alex Rivera", updated_at: "now" });
+      }
+      if (url === "/api/files") {
+        return jsonResponse({ files: [] });
+      }
+      if (url === "/api/checklist") {
+        return jsonResponse({ tasks: [] });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    const container = await render(<App />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.querySelector(".status-error")?.textContent).toContain("Could not load profile");
+    fail = false;
+    const retry = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Try again",
+    );
+    await act(async () => {
+      retry?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(container.textContent).not.toContain("Could not load profile");
+    expect((container.querySelector("#name") as HTMLInputElement).value).toBe("Alex Rivera");
+  });
+
+  it("keeps the last saved profile when a save fails", async () => {
+    mockFetch(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/profile" && init?.method === "PUT") {
+        return jsonResponse({ detail: "Could not save profile" }, 500);
+      }
+      if (url === "/api/profile") {
+        return jsonResponse({ name: "Alex Rivera", updated_at: "now" });
+      }
+      if (url === "/api/files") {
+        return jsonResponse({ files: [] });
+      }
+      if (url === "/api/checklist") {
+        return jsonResponse({ tasks: [] });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    const container = await render(<App />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      container.querySelector("form")?.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+      await Promise.resolve();
+    });
+    expect(container.querySelector(".status-error")?.textContent).toContain("Could not save profile");
+    expect((container.querySelector("#name") as HTMLInputElement).value).toBe("Alex Rivera");
+    expect(container.textContent).toContain("Your profile is saved.");
+  });
+
   it("shows an error when name is blank", async () => {
     mockFetch(async () => jsonResponse({ detail: "Profile not found" }, 404));
     const container = await render(

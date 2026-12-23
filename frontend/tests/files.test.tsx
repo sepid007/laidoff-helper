@@ -26,6 +26,124 @@ describe("files", () => {
     expect(container.querySelector("#termination-file")).toBeNull();
   });
 
+  it("shows a loading state while files are retrieved", async () => {
+    let release: (() => void) | null = null;
+    mockFetch(async (input) => {
+      const url = String(input);
+      if (url === "/api/profile") {
+        return jsonResponse({ name: "Alex Rivera", updated_at: "now" });
+      }
+      if (url === "/api/files") {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return jsonResponse({ files: [] });
+      }
+      if (url === "/api/checklist") {
+        return jsonResponse({ tasks: [] });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    const container = await renderApp();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("Loading files...");
+    expect(container.querySelector(".files-panel .field")).toBeTruthy();
+    expect(container.querySelector(".files-panel button.button")).toBeTruthy();
+    await act(async () => {
+      release?.();
+      await Promise.resolve();
+    });
+    expect(container.querySelector(".files-panel .status-empty")?.textContent).toContain(
+      "No files uploaded yet.",
+    );
+  });
+
+  it("shows an error when files cannot be loaded and retries", async () => {
+    let fail = true;
+    mockFetch(async (input) => {
+      const url = String(input);
+      if (url === "/api/profile") {
+        return jsonResponse({ name: "Alex Rivera", updated_at: "now" });
+      }
+      if (url === "/api/files" && fail) {
+        return jsonResponse({ detail: "Could not load files" }, 500);
+      }
+      if (url === "/api/files") {
+        return jsonResponse({ files: [] });
+      }
+      if (url === "/api/checklist") {
+        return jsonResponse({ tasks: [] });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    const container = await renderApp();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.querySelector(".files-panel .status-error")?.textContent).toContain(
+      "Could not load files",
+    );
+    fail = false;
+    const retry = Array.from(container.querySelectorAll(".files-panel button")).find(
+      (button) => button.textContent === "Try again",
+    );
+    await act(async () => {
+      retry?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(container.textContent).not.toContain("Could not load files");
+    expect(container.textContent).toContain("No files uploaded yet.");
+  });
+
+  it("shows that a file upload is in progress", async () => {
+    let release: (() => void) | null = null;
+    mockFetch(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/profile") {
+        return jsonResponse({ name: "Alex Rivera", updated_at: "now" });
+      }
+      if (url === "/api/files" && init?.method === "POST") {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return jsonResponse(
+          { id: "file-1", original_name: "agreement.pdf", size_bytes: 12, uploaded_at: "now" },
+          201,
+        );
+      }
+      if (url === "/api/files") {
+        return jsonResponse({ files: [] });
+      }
+      if (url === "/api/checklist") {
+        return jsonResponse({ tasks: [] });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    const container = await renderApp();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const input = container.querySelector("#termination-file") as HTMLInputElement;
+    const file = new File(["%PDF"], "agreement.pdf", { type: "application/pdf" });
+    await act(async () => {
+      Object.defineProperty(input, "files", { value: [file] });
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const uploadButton = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Upload file",
+    );
+    await act(async () => {
+      uploadButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container.textContent).toContain("Uploading file...");
+    await act(async () => {
+      release?.();
+      await Promise.resolve();
+    });
+  });
+
   it("uploads, lists, and deletes a file", async () => {
     let files: Array<{ id: string; original_name: string; size_bytes: number; uploaded_at: string }> =
       [];
