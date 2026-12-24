@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Calendar from "../src/components/Calendar";
+import "../src/styles.css";
 import { jsonResponse, mockFetch } from "./helpers";
 
 afterEach(() => {
@@ -356,5 +357,126 @@ describe("calendar", () => {
     });
     const container = await renderCalendar();
     expect(container.textContent).toContain("Save an email address in Profile first.");
+  });
+
+  function mockEmptyCalendar(events: StoredEvent[] = []) {
+    mockFetch(async (input) => {
+      const url = String(input);
+      if (url === "/api/events") {
+        return jsonResponse({ events });
+      }
+      if (url === "/api/reminders/failed") {
+        return jsonResponse({ reminders: [] });
+      }
+      if (url === "/api/profile") {
+        return jsonResponse({ name: "Alex Rivera", email: "alex@example.com" });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+  }
+
+  async function showMonth(container: HTMLElement, title: string) {
+    for (let step = 0; step < 24; step += 1) {
+      if (container.textContent?.includes(title)) {
+        return;
+      }
+      await act(async () => {
+        const previous = Array.from(container.querySelectorAll("button")).find((item) =>
+          item.getAttribute("aria-label")?.startsWith("Previous") || item.textContent === "Previous Month",
+        );
+        previous?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    }
+    expect(container.textContent).toContain(title);
+  }
+
+  function dayCell(container: HTMLElement, label: string) {
+    return Array.from(container.querySelectorAll("[aria-label], [role='gridcell'], td")).find(
+      (cell) => cell.getAttribute("aria-label") === label || cell.textContent?.includes(label),
+    );
+  }
+
+  it("shows federal holidays in light pink in month, week, and list views", async () => {
+    mockEmptyCalendar();
+    const container = await renderCalendar();
+    expect(container.textContent).toContain("Christmas Day");
+    expect(container.textContent).toContain("No events yet.");
+
+    const christmas =
+      dayCell(container, "December 25, 2026")?.closest(".calendar-holiday-day") ??
+      container.querySelector(".calendar-holiday-day");
+    const ordinary = dayCell(container, "December 23, 2026");
+    expect(christmas).not.toBeNull();
+    expect(christmas?.className).toContain("calendar-holiday-day");
+    expect(ordinary?.className ?? "").not.toContain("calendar-holiday-day");
+    expect(getComputedStyle(christmas as Element).backgroundColor).toBe("rgb(248, 208, 220)");
+
+    const holidayEvent = Array.from(container.querySelectorAll(".calendar-holiday")).find((item) =>
+      item.textContent?.includes("Christmas Day"),
+    );
+    expect(holidayEvent).not.toBeUndefined();
+    expect(getComputedStyle(holidayEvent as Element).backgroundColor).toBe("rgb(248, 208, 220)");
+    expect(getComputedStyle(holidayEvent as Element).color).toBe("rgb(31, 32, 36)");
+
+    await act(async () => {
+      button(container, "Week")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container.textContent).toContain("Christmas Day");
+
+    await act(async () => {
+      button(container, "List")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container.textContent).toContain("Christmas Day");
+  });
+
+  it("shows an observed holiday and does not open the event form when a holiday is clicked", async () => {
+    mockEmptyCalendar([
+      {
+        id: "event-1",
+        event_type: "reminder",
+        title: "Holiday planning",
+        date: "2026-07-04",
+        time: "10:00",
+        time_zone: "America/Los_Angeles",
+        notes: "",
+        reminders: [],
+      },
+    ]);
+    const container = await renderCalendar();
+    await showMonth(container, "July 2026");
+    expect(container.textContent).toContain("Independence Day");
+    expect(container.textContent).toContain("Independence Day (observed)");
+    expect(container.textContent).toContain("Holiday planning");
+
+    const holiday = Array.from(container.querySelectorAll("button, a")).find((item) =>
+      item.textContent?.includes("Independence Day"),
+    );
+    await act(async () => {
+      holiday?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container.querySelector("#event-form")).toBeNull();
+  });
+
+  it("colors Saturday and Sunday headers light green in month and week views", async () => {
+    mockEmptyCalendar();
+    const container = await renderCalendar();
+
+    function header(label: string) {
+      return Array.from(container.querySelectorAll("[role='columnheader'], th")).find((cell) =>
+        cell.textContent?.includes(label),
+      );
+    }
+
+    expect(header("Saturday")?.className).toContain("calendar-weekend-header");
+    expect(header("Sunday")?.className).toContain("calendar-weekend-header");
+    expect(header("Monday")?.className ?? "").not.toContain("calendar-weekend-header");
+    expect(getComputedStyle(header("Saturday") as Element).backgroundColor).toBe("rgb(200, 230, 201)");
+
+    await act(async () => {
+      button(container, "Week")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const weekendHeaders = Array.from(container.querySelectorAll(".calendar-weekend-header"));
+    expect(weekendHeaders.length).toBeGreaterThanOrEqual(2);
+    expect(weekendHeaders.some((item) => item.textContent?.includes("Sat") || item.textContent?.includes("Sunday") || item.textContent?.includes("Saturday"))).toBe(true);
   });
 });

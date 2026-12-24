@@ -654,6 +654,25 @@ li {
   min-width: 42rem;
 }
 
+.calendar-holiday-day {
+  background: #f8d0dc;
+}
+
+.calendar-holiday,
+.calendar-holiday * {
+  background: #f8d0dc !important;
+  color: #1f2024 !important;
+  border-color: #f8d0dc;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip;
+}
+
+.calendar-weekend-header {
+  background: #c8e6c9;
+  color: #1f2024;
+}
+
 .calendar-event-list {
   margin: 1rem 0 0;
   padding: 0;

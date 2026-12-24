@@ -21,6 +21,13 @@ import {
   sendTestEmail,
   updateEvent,
 } from "../api";
+import {
+  dateKey,
+  federalHolidaysAround,
+  holidayEventId,
+  holidayTitle,
+  isHolidayEventId,
+} from "../holidays";
 import Button from "./shared/Button";
 import Field from "./shared/Field";
 import Panel from "./shared/Panel";
@@ -87,6 +94,7 @@ export default function Calendar({ active = true }: Props) {
   const [failed, setFailed] = useState<FailedReminder[]>([]);
   const [profileEmail, setProfileEmail] = useState("");
   const [view, setView] = useState<ViewName>("month");
+  const [visibleYear, setVisibleYear] = useState(() => new Date().getFullYear());
   const [form, setForm] = useState<CalendarEventInput>(blankForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -129,14 +137,26 @@ export default function Calendar({ active = true }: Props) {
     calendarRef.current?.getApi().changeView(VIEW_MAP[view]);
   }, [view]);
 
+  const holidays = useMemo(() => federalHolidaysAround(visibleYear), [visibleYear]);
+  const holidayDates = useMemo(() => new Set(holidays.map((holiday) => holiday.date)), [holidays]);
+
   const calendarEvents = useMemo(
-    () =>
-      events.map((event) => ({
+    () => [
+      ...holidays.map((holiday) => ({
+        id: holidayEventId(holiday),
+        title: holidayTitle(holiday),
+        start: holiday.date,
+        allDay: true,
+        editable: false,
+        classNames: ["calendar-holiday"],
+      })),
+      ...events.map((event) => ({
         id: event.id,
         title: event.title,
         start: `${event.date}T${event.time}:00`,
       })),
-    [events],
+    ],
+    [events, holidays],
   );
 
   function openCreate() {
@@ -270,7 +290,18 @@ export default function Calendar({ active = true }: Props) {
           headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
           height="auto"
           events={calendarEvents}
+          datesSet={(info) => {
+            setVisibleYear(info.view.currentStart.getUTCFullYear());
+          }}
+          dayCellClass={(info) => (holidayDates.has(dateKey(info.date)) ? "calendar-holiday-day" : "")}
+          dayHeaderClass={(info) =>
+            view !== "list" && (info.dow === 0 || info.dow === 6) ? "calendar-weekend-header" : ""
+          }
+          eventClass={(info) => (isHolidayEventId(info.event.id) ? "calendar-holiday" : "")}
           eventClick={(info) => {
+            if (isHolidayEventId(info.event.id)) {
+              return;
+            }
             const match = events.find((event) => event.id === info.event.id);
             if (match) {
               openEdit(match);
