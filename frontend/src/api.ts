@@ -351,3 +351,191 @@ export async function deleteTask(id: string): Promise<void> {
     throw new Error(await readError(response));
   }
 }
+
+export type MoneyBill = {
+  id: string;
+  amount: number;
+  due_date: string;
+  frequency: string;
+  lender: string;
+  priority: "must_pay" | "can_wait";
+};
+
+export type MoneySpending = {
+  id: string;
+  category: string;
+  name: string;
+  amount: number;
+  frequency: string;
+  paid_on: string;
+  can_cut: boolean;
+  counts_in_runway: boolean;
+  cut_confirmed: boolean;
+};
+
+export type MoneySnapshot = {
+  settings: { savings: number | null; week_count: number | null; updated_at: string | null };
+  severance: { id: string; amount: number; pay_date: string }[];
+  unemployment: { weekly_amount: number; start_date: string; end_date: string } | null;
+  income: { id: string; amount: number; arrives_on: string }[];
+  bills: MoneyBill[];
+  spendings: MoneySpending[];
+  documents: TerminationFile[];
+  hardship_drafts: {
+    id: string;
+    bill_id: string;
+    reason: string;
+    request_kind: string;
+    duration: string;
+    body: string;
+    updated_at: string;
+  }[];
+};
+
+export type RunwayResult = {
+  includes_unemployment: boolean;
+  week_count: number;
+  weeks_covered: number;
+  runs_out_on: string | null;
+  short_weeks: { starts_on: string; ends_on: string }[];
+  message: string | null;
+};
+
+export type RunwayResponse = {
+  with_unemployment: RunwayResult;
+  without_unemployment: RunwayResult;
+  disclaimer: string;
+};
+
+async function moneyJson<T>(input: string, init?: RequestInit): Promise<T> {
+  const response = await apiFetch(input, init);
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return response.json();
+}
+
+export function getMoney(): Promise<MoneySnapshot> {
+  return moneyJson("/api/money");
+}
+
+export function saveMoneySettings(savings: number, weekCount: number): Promise<MoneySnapshot["settings"]> {
+  return moneyJson("/api/money", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ savings, week_count: weekCount }),
+  });
+}
+
+export function addSeverance(amount: number, payDate: string) {
+  return moneyJson("/api/money/severance", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ amount, pay_date: payDate }),
+  });
+}
+
+export function saveUnemployment(weeklyAmount: number, startDate: string, endDate: string) {
+  return moneyJson("/api/money/unemployment", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ weekly_amount: weeklyAmount, start_date: startDate, end_date: endDate }),
+  });
+}
+
+export function addIncome(amount: number, arrivesOn: string) {
+  return moneyJson("/api/money/income", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ amount, arrives_on: arrivesOn }),
+  });
+}
+
+export function addBill(bill: Omit<MoneyBill, "id">) {
+  return moneyJson<MoneyBill>("/api/money/bills", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(bill),
+  });
+}
+
+export function addSpending(spending: Omit<MoneySpending, "id" | "cut_confirmed">) {
+  return moneyJson<MoneySpending>("/api/money/spendings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(spending),
+  });
+}
+
+export function confirmSpendingCut(id: string) {
+  return moneyJson<MoneySpending>(`/api/money/spendings/${id}/cut`, { method: "POST" });
+}
+
+export function getSpendingSavings() {
+  return moneyJson<{
+    items: { spending_id: string; name: string; monthly: number; cut_confirmed: boolean }[];
+    confirmed_monthly: number;
+    message: string | null;
+  }>("/api/money/savings");
+}
+
+export function calculateRunway(whatIf: Record<string, unknown>[] = []) {
+  return moneyJson<RunwayResponse>("/api/money/runway", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ what_if: whatIf }),
+  });
+}
+
+export async function uploadMoneyDocument(file: File): Promise<TerminationFile> {
+  const body = new FormData();
+  body.append("file", file);
+  return moneyJson("/api/money/documents", { method: "POST", body });
+}
+
+export function suggestAmounts(source: "money" | "termination", documentId: string) {
+  return moneyJson<{
+    suggestions: { target: string; amount: number; source_line: string; document_name: string }[];
+    message: string | null;
+  }>("/api/money/suggestions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source, document_id: documentId }),
+  });
+}
+
+export function confirmSuggestion(payload: Record<string, unknown>) {
+  return moneyJson("/api/money/suggestions/confirm", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function explainRunway() {
+  return moneyJson<{ explanation: string }>("/api/money/explain", { method: "POST" });
+}
+
+export function createHardship(payload: {
+  bill_id: string;
+  reason: string;
+  request_kind: string;
+  duration: string;
+}) {
+  return moneyJson<MoneySnapshot["hardship_drafts"][number]>("/api/money/hardship", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function saveHardship(id: string, body: string) {
+  return moneyJson<MoneySnapshot["hardship_drafts"][number]>(`/api/money/hardship/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ body }),
+  });
+}

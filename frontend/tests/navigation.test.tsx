@@ -58,6 +58,7 @@ describe("navigation", () => {
       ["First-week checklist", "#checklist"],
       ["Journals", "#journals"],
       ["Calendar", "#calendar"],
+      ["Money", "#money"],
     ]);
     expect(container.querySelector("nav")?.textContent).not.toContain("Sign in");
     expect(container.querySelector("nav input")).toBeNull();
@@ -67,6 +68,7 @@ describe("navigation", () => {
     expect(container.querySelector("#checklist")).toBeTruthy();
     expect(container.querySelector("#journals")).toBeTruthy();
     expect(container.querySelector("#calendar")).toBeTruthy();
+    expect(container.querySelector("#money")).toBeTruthy();
   });
 
   it("shows only Calendar when Calendar is chosen", async () => {
@@ -98,7 +100,7 @@ describe("navigation", () => {
       (container.querySelector('nav a[href="#calendar"]') as HTMLAnchorElement).click();
       await Promise.resolve();
     });
-    const visible = ["#profile", "#files", "#checklist", "#journals", "#calendar"].filter((id) => {
+    const visible = ["#profile", "#files", "#checklist", "#journals", "#calendar", "#money"].filter((id) => {
       const element = container.querySelector(id) as HTMLElement | null;
       return element !== null && element.closest("[hidden]") === null;
     });
@@ -137,13 +139,13 @@ describe("navigation", () => {
     });
 
     const visible = () =>
-      ["#profile", "#files", "#checklist", "#journals", "#calendar"].filter((id) => {
+      ["#profile", "#files", "#checklist", "#journals", "#calendar", "#money"].filter((id) => {
         const element = container.querySelector(id) as HTMLElement | null;
         return element !== null && element.closest("[hidden]") === null;
       });
 
     const scrollTo = vi.spyOn(window, "scrollTo");
-    for (const id of ["#profile", "#files", "#checklist", "#journals", "#calendar", "#checklist", "#files", "#profile"]) {
+    for (const id of ["#profile", "#files", "#checklist", "#journals", "#calendar", "#money", "#checklist", "#files", "#profile"]) {
       scrollTo.mockClear();
       await act(async () => {
         (container.querySelector(`nav a[href="${id}"]`) as HTMLAnchorElement).click();

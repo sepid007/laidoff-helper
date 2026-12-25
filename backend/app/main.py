@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 
-from backend.app.api import checklist, events, files, journals, profile
+from backend.app.api import checklist, events, files, journals, money, profile
 from backend.app.db import init_db
 from backend.app.envfile import load_env_file
 from backend.app.reminder_job import process_due_reminders
@@ -40,6 +40,7 @@ app.include_router(files.router, prefix="/api")
 app.include_router(checklist.router, prefix="/api")
 app.include_router(journals.router, prefix="/api")
 app.include_router(events.router, prefix="/api")
+app.include_router(money.router, prefix="/api")
 
 
 @app.middleware("http")

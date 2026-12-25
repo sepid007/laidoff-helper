@@ -759,6 +759,53 @@ li {
   }
 }
 
+.money-section {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.money-results,
+.money-actions {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.money-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+
+.money-check input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+}
+
+.money-section form,
+.money-section li {
+  min-width: 0;
+}
+
+@media (min-width: 1440px) {
+  .money-results {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .money-actions {
+    grid-template-columns: max-content max-content;
+  }
+}
+
+@media (max-width: 375px) {
+  .money-section .button,
+  .money-actions .button {
+    width: 100%;
+  }
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

@@ -143,3 +143,90 @@ class FailedReminderOut(BaseModel):
 
 class FailedReminderListOut(BaseModel):
     reminders: list[FailedReminderOut]
+
+
+class MoneySettingsIn(BaseModel):
+    savings: float | None = None
+    week_count: int | None = None
+
+
+class SeveranceIn(BaseModel):
+    amount: float
+    pay_date: str = ""
+
+
+class UnemploymentIn(BaseModel):
+    weekly_amount: float
+    start_date: str = ""
+    end_date: str = ""
+
+
+class IncomeIn(BaseModel):
+    amount: float
+    arrives_on: str = ""
+
+
+class BillIn(BaseModel):
+    amount: float
+    due_date: str = ""
+    frequency: str = ""
+    lender: str = ""
+    priority: str = ""
+
+
+class SpendingIn(BaseModel):
+    category: str = ""
+    name: str = ""
+    amount: float
+    frequency: str = ""
+    paid_on: str = ""
+    can_cut: bool = False
+    counts_in_runway: bool = False
+
+
+class WhatIfIn(BaseModel):
+    bill_id: str = ""
+    action: str = ""
+    amount: float | None = None
+    due_date: str | None = None
+    frequency: str | None = None
+    lender: str | None = None
+    priority: str | None = None
+
+
+class RunwayIn(BaseModel):
+    what_if: list[WhatIfIn] = []
+
+
+class SuggestionRequest(BaseModel):
+    source: str = ""
+    document_id: str = ""
+
+
+class SuggestionConfirm(BaseModel):
+    target: str = ""
+    amount: float
+    pay_date: str | None = None
+    arrives_on: str | None = None
+    start_date: str | None = None
+    end_date: str | None = None
+    due_date: str | None = None
+    frequency: str | None = None
+    lender: str | None = None
+    priority: str | None = None
+    category: str | None = None
+    name: str | None = None
+    paid_on: str | None = None
+    can_cut: bool = False
+    counts_in_runway: bool = False
+
+
+class HardshipIn(BaseModel):
+    bill_id: str = ""
+    reason: str = ""
+    request_kind: str = ""
+    duration: str = ""
+
+
+class HardshipEdit(BaseModel):
+    body: str = ""

@@ -141,6 +141,72 @@ def init_db() -> None:
                 sent_at TEXT,
                 UNIQUE (event_id, offset)
             );
+
+            CREATE TABLE IF NOT EXISTS money_settings (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                savings_cents INTEGER,
+                week_count INTEGER,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS money_severance (
+                id TEXT PRIMARY KEY,
+                amount_cents INTEGER NOT NULL,
+                pay_date TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS money_unemployment (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                weekly_amount_cents INTEGER NOT NULL,
+                start_date TEXT NOT NULL,
+                end_date TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS money_income (
+                id TEXT PRIMARY KEY,
+                amount_cents INTEGER NOT NULL,
+                arrives_on TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS money_bills (
+                id TEXT PRIMARY KEY,
+                amount_cents INTEGER NOT NULL,
+                due_date TEXT NOT NULL,
+                frequency TEXT NOT NULL,
+                lender TEXT NOT NULL,
+                priority TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS money_spendings (
+                id TEXT PRIMARY KEY,
+                category TEXT NOT NULL,
+                name TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL,
+                frequency TEXT NOT NULL,
+                paid_on TEXT NOT NULL,
+                can_cut INTEGER NOT NULL,
+                counts_in_runway INTEGER NOT NULL,
+                cut_confirmed INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS money_documents (
+                id TEXT PRIMARY KEY,
+                original_name TEXT NOT NULL,
+                stored_name TEXT NOT NULL UNIQUE,
+                content_type TEXT,
+                size_bytes INTEGER NOT NULL,
+                uploaded_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS money_hardship_drafts (
+                id TEXT PRIMARY KEY,
+                bill_id TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                request_kind TEXT NOT NULL,
+                duration TEXT NOT NULL,
+                body TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
         connection.execute(
@@ -573,4 +639,127 @@ def delete_event(event_id: str) -> bool:
         connection.execute("DELETE FROM email_reminders WHERE event_id = ?", (event_id,))
         connection.execute("DELETE FROM calendar_events WHERE id = ?", (event_id,))
     return True
+
+
+def get_money_settings() -> dict:
+    with connect() as connection:
+        row = connection.execute("SELECT * FROM money_settings WHERE id = 1").fetchone()
+    if row is None:
+        return {"savings_cents": None, "week_count": None, "updated_at": None}
+    return dict(row)
+
+
+def save_money_settings(savings_cents: int | None, week_count: int | None) -> dict:
+    current = get_money_settings()
+    record = {
+        "id": 1,
+        "savings_cents": current["savings_cents"] if savings_cents is None else savings_cents,
+        "week_count": current["week_count"] if week_count is None else week_count,
+        "updated_at": utc_now(),
+    }
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO money_settings (id, savings_cents, week_count, updated_at)
+            VALUES (:id, :savings_cents, :week_count, :updated_at)
+            ON CONFLICT(id) DO UPDATE SET
+                savings_cents = excluded.savings_cents,
+                week_count = excluded.week_count,
+                updated_at = excluded.updated_at
+            """,
+            record,
+        )
+    return get_money_settings()
+
+
+def list_money_rows(table: str) -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall()
+    return [dict(row) for row in rows]
+
+
+def get_money_row(table: str, row_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(f"SELECT * FROM {table} WHERE id = ?", (row_id,)).fetchone()
+    return row_to_dict(row)
+
+
+def insert_money_row(table: str, record: dict) -> dict:
+    columns = ", ".join(record)
+    placeholders = ", ".join(f":{key}" for key in record)
+    with connect() as connection:
+        connection.execute(
+            f"INSERT INTO {table} ({columns}) VALUES ({placeholders})",
+            record,
+        )
+    saved = get_money_row(table, record["id"])
+    assert saved is not None
+    return saved
+
+
+def update_money_row(table: str, row_id: str, record: dict) -> dict | None:
+    if get_money_row(table, row_id) is None:
+        return None
+    assignments = ", ".join(f"{key} = :{key}" for key in record)
+    payload = {**record, "id": row_id}
+    with connect() as connection:
+        connection.execute(f"UPDATE {table} SET {assignments} WHERE id = :id", payload)
+    return get_money_row(table, row_id)
+
+
+def delete_money_row(table: str, row_id: str) -> bool:
+    if get_money_row(table, row_id) is None:
+        return False
+    with connect() as connection:
+        connection.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,))
+    return True
+
+
+def get_unemployment() -> dict | None:
+    with connect() as connection:
+        row = connection.execute("SELECT * FROM money_unemployment WHERE id = 1").fetchone()
+    return row_to_dict(row)
+
+
+def save_unemployment(record: dict) -> dict:
+    payload = {"id": 1, **record}
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO money_unemployment (id, weekly_amount_cents, start_date, end_date)
+            VALUES (:id, :weekly_amount_cents, :start_date, :end_date)
+            ON CONFLICT(id) DO UPDATE SET
+                weekly_amount_cents = excluded.weekly_amount_cents,
+                start_date = excluded.start_date,
+                end_date = excluded.end_date
+            """,
+            payload,
+        )
+    saved = get_unemployment()
+    assert saved is not None
+    return saved
+
+
+def delete_unemployment() -> None:
+    with connect() as connection:
+        connection.execute("DELETE FROM money_unemployment WHERE id = 1")
+
+
+def insert_money_document(record: dict, content: bytes) -> dict:
+    destination = uploads_dir() / record["stored_name"]
+    destination.write_bytes(content)
+    return insert_money_row("money_documents", record)
+
+
+def money_snapshot() -> dict:
+    return {
+        "settings": get_money_settings(),
+        "severance": list_money_rows("money_severance"),
+        "unemployment": get_unemployment(),
+        "income": list_money_rows("money_income"),
+        "bills": list_money_rows("money_bills"),
+        "spendings": list_money_rows("money_spendings"),
+        "documents": list_money_rows("money_documents"),
+        "hardship_drafts": list_money_rows("money_hardship_drafts"),
+    }
 

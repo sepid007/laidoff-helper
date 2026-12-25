@@ -10,6 +10,7 @@ const LINKS = [
   { href: "#checklist", label: "First-week checklist" },
   { href: "#journals", label: "Journals" },
   { href: "#calendar", label: "Calendar" },
+  { href: "#money", label: "Money" },
 ];
 
 export default function NavBar({ onProfile }: Props) {
