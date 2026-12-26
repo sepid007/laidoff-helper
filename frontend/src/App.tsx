@@ -5,12 +5,13 @@ import Checklist from "./components/Checklist";
 import FileUpload from "./components/FileUpload";
 import Calendar from "./components/Calendar";
 import Money from "./components/Money";
+import People from "./components/People";
 import Journals from "./components/Journals";
 import NavBar from "./components/NavBar";
 import ProfileForm from "./components/ProfileForm";
 import StatusMessage from "./components/shared/StatusMessage";
 
-const SECTIONS = ["#profile", "#files", "#checklist", "#journals", "#calendar", "#money"];
+const SECTIONS = ["#profile", "#files", "#checklist", "#journals", "#calendar", "#money", "#people"];
 
 function currentSection() {
   const hash = window.location.hash.split("?")[0];
@@ -138,6 +139,9 @@ export default function App() {
               </div>
               <div id="money" hidden={section !== "#money"}>
                 <Money active={section === "#money"} />
+              </div>
+              <div id="people" hidden={section !== "#people"}>
+                <People active={section === "#people"} />
               </div>
             </>
           ) : (

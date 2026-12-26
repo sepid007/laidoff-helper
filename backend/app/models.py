@@ -230,3 +230,73 @@ class HardshipIn(BaseModel):
 
 class HardshipEdit(BaseModel):
     body: str = ""
+
+
+class PersonIn(BaseModel):
+    name: str = ""
+    email: str | None = None
+    phone: str | None = None
+    company: str | None = None
+    how_known: str | None = None
+    notes: str | None = None
+
+
+class PersonOut(PersonIn):
+    id: str
+    created_at: str
+    updated_at: str
+    last_contacted: str | None = None
+    how: str | None = None
+    result: str | None = None
+    next_follow_up: str | None = None
+
+
+class PersonListOut(BaseModel):
+    people: list[PersonOut]
+
+
+class ContactIn(BaseModel):
+    contacted_on: str | None = None
+    how: str = ""
+    result: str = ""
+    notes: str | None = None
+    follow_up: bool = False
+    follow_up_on: str | None = None
+    follow_up_choice: str | None = None
+
+
+class ContactOut(BaseModel):
+    id: str
+    person_id: str
+    contacted_on: str
+    how: str
+    result: str
+    notes: str | None = None
+    follow_up_requested: bool
+    created_at: str
+    updated_at: str
+
+
+class FollowUpOut(BaseModel):
+    id: str
+    person_id: str
+    contact_id: str
+    follow_up_on: str
+    status: str
+    event_id: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class PersonDetailOut(PersonOut):
+    contacts: list[ContactOut] = []
+    follow_up: FollowUpOut | None = None
+
+
+class ContactSaveOut(BaseModel):
+    contact: ContactOut
+    follow_up: FollowUpOut | None = None
+
+
+class FollowUpMoveIn(BaseModel):
+    follow_up_on: str = ""

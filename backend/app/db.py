@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 DEFAULT_TASKS = (
@@ -31,6 +31,10 @@ MAX_FILE_BYTES = 10 * 1024 * 1024
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def local_today() -> str:
+    return date.today().isoformat()
 
 
 def data_dir() -> Path:
@@ -205,6 +209,41 @@ def init_db() -> None:
                 request_kind TEXT NOT NULL,
                 duration TEXT NOT NULL,
                 body TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS people (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT,
+                phone TEXT,
+                company TEXT,
+                how_known TEXT,
+                notes TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS people_contacts (
+                id TEXT PRIMARY KEY,
+                person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+                contacted_on TEXT NOT NULL,
+                how TEXT NOT NULL,
+                result TEXT NOT NULL,
+                notes TEXT,
+                follow_up_requested INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS people_follow_ups (
+                id TEXT PRIMARY KEY,
+                person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+                contact_id TEXT NOT NULL REFERENCES people_contacts(id) ON DELETE CASCADE,
+                follow_up_on TEXT NOT NULL,
+                status TEXT NOT NULL,
+                event_id TEXT,
+                created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
             """
@@ -762,4 +801,293 @@ def money_snapshot() -> dict:
         "documents": list_money_rows("money_documents"),
         "hardship_drafts": list_money_rows("money_hardship_drafts"),
     }
+
+
+def _optional_text(value: str | None) -> str | None:
+    cleaned = (value or "").strip()
+    return cleaned or None
+
+
+def normalize_email(value: str | None) -> str | None:
+    cleaned = _optional_text(value)
+    return cleaned.casefold() if cleaned else None
+
+
+def normalize_phone(value: str | None) -> str | None:
+    cleaned = _optional_text(value)
+    if not cleaned:
+        return None
+    return (
+        cleaned.replace(" ", "")
+        .replace("-", "")
+        .replace("(", "")
+        .replace(")", "")
+    )
+
+
+def _person_row(row: sqlite3.Row | dict) -> dict:
+    return dict(row)
+
+
+def list_people() -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(
+            "SELECT * FROM people ORDER BY name COLLATE NOCASE, created_at, rowid"
+        ).fetchall()
+    return [_person_row(row) for row in rows]
+
+
+def get_person(person_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute("SELECT * FROM people WHERE id = ?", (person_id,)).fetchone()
+    return _person_row(row) if row else None
+
+
+def person_conflict(email: str | None, phone: str | None, exclude_id: str | None = None) -> str | None:
+    email_key = normalize_email(email)
+    phone_key = normalize_phone(phone)
+    for person in list_people():
+        if exclude_id and person["id"] == exclude_id:
+            continue
+        if email_key and normalize_email(person.get("email")) == email_key:
+            return "email"
+        if phone_key and normalize_phone(person.get("phone")) == phone_key:
+            return "phone"
+    return None
+
+
+def save_person(record: dict) -> dict:
+    now = utc_now()
+    person_id = record.get("id") or uuid.uuid4().hex
+    existing = get_person(person_id)
+    payload = {
+        "id": person_id,
+        "name": record["name"],
+        "email": _optional_text(record.get("email")),
+        "phone": _optional_text(record.get("phone")),
+        "company": _optional_text(record.get("company")),
+        "how_known": _optional_text(record.get("how_known")),
+        "notes": _optional_text(record.get("notes")),
+        "created_at": existing["created_at"] if existing else now,
+        "updated_at": now,
+    }
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO people (
+                id, name, email, phone, company, how_known, notes, created_at, updated_at
+            ) VALUES (
+                :id, :name, :email, :phone, :company, :how_known, :notes, :created_at, :updated_at
+            )
+            ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                email = excluded.email,
+                phone = excluded.phone,
+                company = excluded.company,
+                how_known = excluded.how_known,
+                notes = excluded.notes,
+                updated_at = excluded.updated_at
+            """,
+            payload,
+        )
+    saved = get_person(person_id)
+    assert saved is not None
+    return saved
+
+
+def list_contacts(person_id: str) -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT * FROM people_contacts
+            WHERE person_id = ?
+            ORDER BY contacted_on DESC, created_at DESC, rowid DESC
+            """,
+            (person_id,),
+        ).fetchall()
+    contacts = []
+    for row in rows:
+        item = dict(row)
+        item["follow_up_requested"] = bool(item["follow_up_requested"])
+        contacts.append(item)
+    return contacts
+
+
+def get_contact(contact_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM people_contacts WHERE id = ?",
+            (contact_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    item = dict(row)
+    item["follow_up_requested"] = bool(item["follow_up_requested"])
+    return item
+
+
+def save_contact(record: dict) -> dict:
+    now = utc_now()
+    contact_id = record.get("id") or uuid.uuid4().hex
+    existing = get_contact(contact_id)
+    payload = {
+        "id": contact_id,
+        "person_id": record["person_id"],
+        "contacted_on": record["contacted_on"],
+        "how": record["how"],
+        "result": record["result"],
+        "notes": _optional_text(record.get("notes")),
+        "follow_up_requested": 1 if record.get("follow_up_requested") else 0,
+        "created_at": existing["created_at"] if existing else now,
+        "updated_at": now,
+    }
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO people_contacts (
+                id, person_id, contacted_on, how, result, notes,
+                follow_up_requested, created_at, updated_at
+            ) VALUES (
+                :id, :person_id, :contacted_on, :how, :result, :notes,
+                :follow_up_requested, :created_at, :updated_at
+            )
+            ON CONFLICT(id) DO UPDATE SET
+                contacted_on = excluded.contacted_on,
+                how = excluded.how,
+                result = excluded.result,
+                notes = excluded.notes,
+                follow_up_requested = excluded.follow_up_requested,
+                updated_at = excluded.updated_at
+            """,
+            payload,
+        )
+    saved = get_contact(contact_id)
+    assert saved is not None
+    return saved
+
+
+def _follow_up_row(row: sqlite3.Row) -> dict:
+    return dict(row)
+
+
+def get_follow_up(follow_up_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM people_follow_ups WHERE id = ?",
+            (follow_up_id,),
+        ).fetchone()
+    return _follow_up_row(row) if row else None
+
+
+def open_follow_up(person_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(
+            """
+            SELECT * FROM people_follow_ups
+            WHERE person_id = ? AND status = 'open'
+            ORDER BY created_at DESC, rowid DESC
+            """,
+            (person_id,),
+        ).fetchone()
+    return _follow_up_row(row) if row else None
+
+
+def follow_up_for_event(event_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM people_follow_ups WHERE event_id = ?",
+            (event_id,),
+        ).fetchone()
+    return _follow_up_row(row) if row else None
+
+
+def follow_up_for_contact(contact_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM people_follow_ups WHERE contact_id = ?",
+            (contact_id,),
+        ).fetchone()
+    return _follow_up_row(row) if row else None
+
+
+def list_follow_ups(person_id: str) -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(
+            "SELECT * FROM people_follow_ups WHERE person_id = ?",
+            (person_id,),
+        ).fetchall()
+    return [_follow_up_row(row) for row in rows]
+
+
+def save_follow_up(record: dict) -> dict:
+    now = utc_now()
+    follow_up_id = record.get("id") or uuid.uuid4().hex
+    existing = get_follow_up(follow_up_id)
+    payload = {
+        "id": follow_up_id,
+        "person_id": record["person_id"],
+        "contact_id": record["contact_id"],
+        "follow_up_on": record["follow_up_on"],
+        "status": record["status"],
+        "event_id": record.get("event_id"),
+        "created_at": existing["created_at"] if existing else now,
+        "updated_at": now,
+    }
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO people_follow_ups (
+                id, person_id, contact_id, follow_up_on, status, event_id,
+                created_at, updated_at
+            ) VALUES (
+                :id, :person_id, :contact_id, :follow_up_on, :status, :event_id,
+                :created_at, :updated_at
+            )
+            ON CONFLICT(id) DO UPDATE SET
+                follow_up_on = excluded.follow_up_on,
+                status = excluded.status,
+                event_id = excluded.event_id,
+                updated_at = excluded.updated_at
+            """,
+            payload,
+        )
+    saved = get_follow_up(follow_up_id)
+    assert saved is not None
+    return saved
+
+
+def delete_follow_up(follow_up_id: str) -> None:
+    follow_up = get_follow_up(follow_up_id)
+    if follow_up is None:
+        return
+    if follow_up.get("event_id"):
+        delete_event(follow_up["event_id"])
+    with connect() as connection:
+        connection.execute("DELETE FROM people_follow_ups WHERE id = ?", (follow_up_id,))
+
+
+def delete_contact(contact_id: str) -> bool:
+    contact = get_contact(contact_id)
+    if contact is None:
+        return False
+    follow_up = follow_up_for_contact(contact_id)
+    if follow_up is not None:
+        delete_follow_up(follow_up["id"])
+    with connect() as connection:
+        connection.execute("DELETE FROM people_contacts WHERE id = ?", (contact_id,))
+    return True
+
+
+def delete_person(person_id: str) -> bool:
+    person = get_person(person_id)
+    if person is None:
+        return False
+    for follow_up in list_follow_ups(person_id):
+        if follow_up.get("event_id"):
+            delete_event(follow_up["event_id"])
+    with connect() as connection:
+        connection.execute("DELETE FROM people_follow_ups WHERE person_id = ?", (person_id,))
+        connection.execute("DELETE FROM people_contacts WHERE person_id = ?", (person_id,))
+        connection.execute("DELETE FROM people WHERE id = ?", (person_id,))
+    return True
 

@@ -128,9 +128,13 @@ def update_event(event_id: str, payload: EventIn) -> dict:
         raise HTTPException(status_code=404, detail="Event not found")
     try:
         record = validated_event(payload)
+        from backend.app.api.people import reject_past_follow_up_date, sync_follow_up_from_event
+
+        reject_past_follow_up_date(event_id, payload.date.strip())
         record["id"] = event_id
         saved = db.save_event(record)
         sync_reminders(saved, payload.reminders, previous_start=existing["starts_at_utc"])
+        sync_follow_up_from_event(saved)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     updated = db.get_event(event_id)
@@ -141,8 +145,12 @@ def update_event(event_id: str, payload: EventIn) -> dict:
 @router.delete("/events/{event_id}")
 def remove_event(event_id: str) -> dict:
     _gate()
-    if not db.delete_event(event_id):
+    if db.get_event(event_id) is None:
         raise HTTPException(status_code=404, detail="Event not found")
+    from backend.app.api.people import close_follow_up_for_event
+
+    close_follow_up_for_event(event_id)
+    db.delete_event(event_id)
     return {"ok": True}
 
 

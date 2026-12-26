@@ -539,3 +539,137 @@ export function saveHardship(id: string, body: string) {
     body: JSON.stringify({ body }),
   });
 }
+
+export type Person = {
+  id: string;
+  name: string;
+  email?: string | null;
+  phone?: string | null;
+  company?: string | null;
+  how_known?: string | null;
+  notes?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  last_contacted?: string | null;
+  how?: string | null;
+  result?: string | null;
+  next_follow_up?: string | null;
+};
+
+export type PersonInput = {
+  name: string;
+  email?: string;
+  phone?: string;
+  company?: string;
+  how_known?: string;
+  notes?: string;
+};
+
+export type ContactEntry = {
+  id: string;
+  person_id: string;
+  contacted_on: string;
+  how: string;
+  result: string;
+  notes?: string | null;
+  follow_up_requested: boolean;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type FollowUp = {
+  id: string;
+  person_id: string;
+  contact_id: string;
+  follow_up_on: string;
+  status: string;
+  event_id?: string | null;
+};
+
+export type PersonDetail = Person & {
+  contacts: ContactEntry[];
+  follow_up: FollowUp | null;
+};
+
+export type ContactInput = {
+  contacted_on: string;
+  how: string;
+  result: string;
+  notes?: string;
+  follow_up: boolean;
+  follow_up_on?: string;
+  follow_up_choice?: string;
+};
+
+async function peopleJson<T>(input: string, init?: RequestInit): Promise<T> {
+  const response = await apiFetch(input, init);
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return response.json();
+}
+
+export function listPeople(query: { search?: string; tab?: string; sort?: string } = {}): Promise<Person[]> {
+  const params = new URLSearchParams({
+    search: query.search ?? "",
+    tab: query.tab ?? "all",
+    sort: query.sort ?? "follow_up",
+  });
+  return peopleJson<{ people: Person[] }>(`/api/people?${params.toString()}`).then((body) => body.people);
+}
+
+export function getPerson(id: string): Promise<PersonDetail> {
+  return peopleJson(`/api/people/${id}`);
+}
+
+export function createPerson(person: PersonInput): Promise<Person> {
+  return peopleJson("/api/people", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(person),
+  });
+}
+
+export function updatePerson(id: string, person: PersonInput): Promise<Person> {
+  return peopleJson(`/api/people/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(person),
+  });
+}
+
+export function deletePerson(id: string): Promise<void> {
+  return peopleJson(`/api/people/${id}`, { method: "DELETE" });
+}
+
+export function createContact(personId: string, contact: ContactInput): Promise<{ contact: ContactEntry; follow_up: FollowUp | null }> {
+  return peopleJson(`/api/people/${personId}/contacts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(contact),
+  });
+}
+
+export function updateContact(id: string, contact: ContactInput): Promise<ContactEntry> {
+  return peopleJson(`/api/contacts/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(contact),
+  });
+}
+
+export function deleteContact(id: string): Promise<void> {
+  return peopleJson(`/api/contacts/${id}`, { method: "DELETE" });
+}
+
+export function markFollowUpDone(id: string): Promise<void> {
+  return peopleJson(`/api/follow-ups/${id}/done`, { method: "POST" });
+}
+
+export function moveFollowUp(id: string, followUpOn: string): Promise<FollowUp> {
+  return peopleJson(`/api/follow-ups/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ follow_up_on: followUpOn }),
+  });
+}

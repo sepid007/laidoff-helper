@@ -479,4 +479,83 @@ describe("calendar", () => {
     expect(weekendHeaders.length).toBeGreaterThanOrEqual(2);
     expect(weekendHeaders.some((item) => item.textContent?.includes("Sat") || item.textContent?.includes("Sunday") || item.textContent?.includes("Saturday"))).toBe(true);
   });
+
+  it("shows a follow-up, keeps reminder changes, and asks before deleting it", async () => {
+    let events: StoredEvent[] = [
+      {
+        id: "follow-event",
+        event_type: "reminder",
+        title: "Follow up: Jordan Lee",
+        date: "2026-12-28",
+        time: "09:00",
+        time_zone: "America/Los_Angeles",
+        notes: "",
+        reminders: [{ offset: "1_hour" }],
+      },
+    ];
+    const saved: { current: StoredEvent | null } = { current: null };
+    mockFetch(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/events" && (!init || init.method === undefined)) {
+        return jsonResponse({ events });
+      }
+      if (url === "/api/events/follow-event" && init?.method === "PUT") {
+        saved.current = JSON.parse(String(init.body)) as StoredEvent;
+        events = [{ ...events[0], ...saved.current, reminders: ((saved.current.reminders as string[]) ?? []).map((offset) => ({ offset })) }];
+        return jsonResponse(events[0]);
+      }
+      if (url === "/api/events/follow-event" && init?.method === "DELETE") {
+        events = [];
+        return jsonResponse({ ok: true });
+      }
+      if (url === "/api/reminders/failed") {
+        return jsonResponse({ reminders: [] });
+      }
+      if (url === "/api/profile") {
+        return jsonResponse({ name: "Alex Rivera", email: "alex@example.com" });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    const confirm = vi.spyOn(window, "confirm");
+    const container = await renderCalendar();
+    expect(container.textContent).toContain("Follow up: Jordan Lee");
+
+    await act(async () => {
+      button(container, "Edit Follow up: Jordan Lee")?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true }),
+      );
+    });
+    const reminder = Array.from(container.querySelectorAll("label")).find((item) =>
+      item.textContent?.includes("15 minutes before"),
+    );
+    await act(async () => {
+      (reminder?.querySelector("input") as HTMLInputElement).click();
+    });
+    await act(async () => {
+      container.querySelector("#event-form")?.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+      await Promise.resolve();
+    });
+    expect(saved.current?.reminders).toEqual(expect.arrayContaining(["15_minutes"]));
+
+    confirm.mockReturnValueOnce(false);
+    await act(async () => {
+      button(container, "Edit Follow up: Jordan Lee")?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true }),
+      );
+    });
+    await act(async () => {
+      button(container, "Delete event")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("Follow up: Jordan Lee");
+
+    confirm.mockReturnValueOnce(true);
+    await act(async () => {
+      button(container, "Delete event")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(container.textContent).not.toContain("Follow up: Jordan Lee");
+  });
 });

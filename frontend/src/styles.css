@@ -806,6 +806,112 @@ li {
   }
 }
 
+.people-section {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.people-toolbar,
+.people-tabs,
+.people-actions,
+.people-row-actions,
+.people-form,
+.people-detail,
+.people-follow-up,
+.people-follow-up-choices {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.people-tabs,
+.people-actions,
+.people-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.people-table-wrap {
+  overflow-x: auto;
+}
+
+.people-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.people-table th,
+.people-table td {
+  padding: 0.6rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.people-table a {
+  color: var(--primary);
+}
+
+.people-history ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people-history li {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+@media (min-width: 1440px) {
+  .people-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .people-form h3,
+  .people-form .people-actions,
+  .people-form .people-follow-up-choices,
+  .people-form .button[type="submit"] {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 375px) {
+  .people-section .button,
+  .people-tabs .button,
+  .people-actions .button,
+  .people-row-actions .button {
+    width: 100%;
+  }
+
+  .people-table,
+  .people-table thead,
+  .people-table tbody,
+  .people-table th,
+  .people-table td,
+  .people-table tr {
+    display: block;
+  }
+
+  .people-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .people-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.2rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
