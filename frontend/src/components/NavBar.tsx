@@ -12,6 +12,7 @@ const LINKS = [
   { href: "#calendar", label: "Calendar" },
   { href: "#money", label: "Money" },
   { href: "#people", label: "People" },
+  { href: "#jobs", label: "Jobs" },
 ];
 
 export default function NavBar({ onProfile }: Props) {

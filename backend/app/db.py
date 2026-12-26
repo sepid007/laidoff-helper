@@ -239,15 +239,78 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS people_follow_ups (
                 id TEXT PRIMARY KEY,
                 person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
-                contact_id TEXT NOT NULL REFERENCES people_contacts(id) ON DELETE CASCADE,
+                contact_id TEXT REFERENCES people_contacts(id) ON DELETE CASCADE,
                 follow_up_on TEXT NOT NULL,
                 status TEXT NOT NULL,
                 event_id TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS jobs_resumes (
+                id TEXT PRIMARY KEY,
+                original_name TEXT NOT NULL,
+                stored_name TEXT NOT NULL UNIQUE,
+                content_type TEXT,
+                size_bytes INTEGER NOT NULL,
+                is_main INTEGER NOT NULL,
+                uploaded_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS jobs_applications (
+                id TEXT PRIMARY KEY,
+                company TEXT NOT NULL,
+                company_address TEXT,
+                position TEXT NOT NULL,
+                type_of_work TEXT,
+                job_id TEXT,
+                found_at TEXT,
+                link TEXT,
+                description TEXT,
+                person_contacted TEXT,
+                notes TEXT,
+                status TEXT NOT NULL,
+                applied_on TEXT,
+                resume_id TEXT REFERENCES jobs_resumes(id),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS jobs_status_changes (
+                id TEXT PRIMARY KEY,
+                application_id TEXT NOT NULL REFERENCES jobs_applications(id) ON DELETE CASCADE,
+                status TEXT NOT NULL,
+                changed_on TEXT NOT NULL,
+                is_start INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS jobs_activities (
+                id TEXT PRIMARY KEY,
+                activity_on TEXT NOT NULL,
+                company TEXT,
+                company_address TEXT,
+                person_contacted TEXT,
+                type_of_work TEXT,
+                result TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS jobs_certification (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                enabled INTEGER NOT NULL,
+                first_on TEXT,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS jobs_certification_events (
+                event_id TEXT PRIMARY KEY REFERENCES calendar_events(id) ON DELETE CASCADE,
+                occurs_on TEXT NOT NULL
+            );
             """
         )
+        _make_follow_up_contact_optional(connection)
         connection.execute(
             "UPDATE checklist_tasks SET status = 'not_started' WHERE status = 'not_done'"
         )
@@ -256,6 +319,38 @@ def init_db() -> None:
         }
         if "email" not in columns:
             connection.execute("ALTER TABLE profile ADD COLUMN email TEXT")
+
+
+def _make_follow_up_contact_optional(connection: sqlite3.Connection) -> None:
+    columns = {
+        row[1]: row[3]
+        for row in connection.execute("PRAGMA table_info(people_follow_ups)").fetchall()
+    }
+    if not columns.get("contact_id"):
+        return
+    connection.executescript(
+        """
+        BEGIN;
+        CREATE TABLE people_follow_ups_rebuilt (
+            id TEXT PRIMARY KEY,
+            person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+            contact_id TEXT REFERENCES people_contacts(id) ON DELETE CASCADE,
+            follow_up_on TEXT NOT NULL,
+            status TEXT NOT NULL,
+            event_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        INSERT INTO people_follow_ups_rebuilt (
+            id, person_id, contact_id, follow_up_on, status, event_id, created_at, updated_at
+        )
+        SELECT id, person_id, contact_id, follow_up_on, status, event_id, created_at, updated_at
+        FROM people_follow_ups;
+        DROP TABLE people_follow_ups;
+        ALTER TABLE people_follow_ups_rebuilt RENAME TO people_follow_ups;
+        COMMIT;
+        """
+    )
 
 
 def row_to_dict(row: sqlite3.Row | None) -> dict | None:
@@ -1026,7 +1121,7 @@ def save_follow_up(record: dict) -> dict:
     payload = {
         "id": follow_up_id,
         "person_id": record["person_id"],
-        "contact_id": record["contact_id"],
+        "contact_id": record.get("contact_id"),
         "follow_up_on": record["follow_up_on"],
         "status": record["status"],
         "event_id": record.get("event_id"),
@@ -1091,3 +1186,376 @@ def delete_person(person_id: str) -> bool:
         connection.execute("DELETE FROM people WHERE id = ?", (person_id,))
     return True
 
+
+
+JOB_STATUSES = ("Saved", "Applied", "Interview", "Offer", "Rejected", "No response")
+
+
+def normalize_key(value: str | None) -> str:
+    return (value or "").strip().casefold()
+
+
+def _application_row(row: sqlite3.Row | dict) -> dict:
+    item = dict(row)
+    item.pop("resume_original_name", None)
+    item["resume_name"] = dict(row).get("resume_original_name")
+    return item
+
+
+_APPLICATION_SELECT = """
+    SELECT jobs_applications.*, jobs_resumes.original_name AS resume_original_name
+    FROM jobs_applications
+    LEFT JOIN jobs_resumes ON jobs_resumes.id = jobs_applications.resume_id
+"""
+
+
+def list_applications() -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(
+            _APPLICATION_SELECT
+            + """
+            ORDER BY jobs_applications.applied_on IS NULL,
+                     jobs_applications.applied_on DESC,
+                     jobs_applications.created_at DESC,
+                     jobs_applications.rowid DESC
+            """
+        ).fetchall()
+    return [_application_row(row) for row in rows]
+
+
+def get_application(application_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(
+            _APPLICATION_SELECT + " WHERE jobs_applications.id = ?",
+            (application_id,),
+        ).fetchone()
+    return _application_row(row) if row else None
+
+
+def application_conflict(company: str, position: str, exclude_id: str | None = None) -> dict | None:
+    key = (normalize_key(company), normalize_key(position))
+    with connect() as connection:
+        rows = connection.execute("SELECT id, company, position FROM jobs_applications").fetchall()
+    for row in rows:
+        if row["id"] != exclude_id and (normalize_key(row["company"]), normalize_key(row["position"])) == key:
+            return dict(row)
+    return None
+
+
+_APPLICATION_FIELDS = (
+    "company",
+    "company_address",
+    "position",
+    "type_of_work",
+    "job_id",
+    "found_at",
+    "link",
+    "description",
+    "person_contacted",
+    "notes",
+)
+
+
+def save_application(record: dict) -> dict:
+    now = utc_now()
+    application_id = record.get("id") or uuid.uuid4().hex
+    existing = get_application(application_id)
+    payload = {
+        "id": application_id,
+        **{field: _optional_text(record.get(field)) for field in _APPLICATION_FIELDS},
+        "status": record["status"],
+        "applied_on": record.get("applied_on"),
+        "resume_id": record.get("resume_id") or None,
+        "created_at": existing["created_at"] if existing else now,
+        "updated_at": now,
+    }
+    if payload["description"] is not None:
+        payload["description"] = record["description"]
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO jobs_applications (
+                id, company, company_address, position, type_of_work, job_id, found_at, link,
+                description, person_contacted, notes, status, applied_on, resume_id,
+                created_at, updated_at
+            ) VALUES (
+                :id, :company, :company_address, :position, :type_of_work, :job_id, :found_at, :link,
+                :description, :person_contacted, :notes, :status, :applied_on, :resume_id,
+                :created_at, :updated_at
+            )
+            ON CONFLICT(id) DO UPDATE SET
+                company = excluded.company,
+                company_address = excluded.company_address,
+                position = excluded.position,
+                type_of_work = excluded.type_of_work,
+                job_id = excluded.job_id,
+                found_at = excluded.found_at,
+                link = excluded.link,
+                description = excluded.description,
+                person_contacted = excluded.person_contacted,
+                notes = excluded.notes,
+                status = excluded.status,
+                applied_on = excluded.applied_on,
+                resume_id = excluded.resume_id,
+                updated_at = excluded.updated_at
+            """,
+            payload,
+        )
+    saved = get_application(application_id)
+    assert saved is not None
+    return saved
+
+
+def delete_application(application_id: str) -> None:
+    with connect() as connection:
+        connection.execute("DELETE FROM jobs_applications WHERE id = ?", (application_id,))
+
+
+def _status_row(row: sqlite3.Row) -> dict:
+    item = dict(row)
+    item["is_start"] = bool(item["is_start"])
+    return item
+
+
+def list_status_changes(application_id: str, newest_first: bool = True) -> list[dict]:
+    order = "created_at DESC, rowid DESC" if newest_first else "changed_on, created_at, rowid"
+    with connect() as connection:
+        rows = connection.execute(
+            f"""
+            SELECT * FROM jobs_status_changes
+            WHERE application_id = ?
+            ORDER BY {order}
+            """,
+            (application_id,),
+        ).fetchall()
+    return [_status_row(row) for row in rows]
+
+
+def add_status_change(application_id: str, status: str, changed_on: str, is_start: bool) -> dict:
+    record = {
+        "id": uuid.uuid4().hex,
+        "application_id": application_id,
+        "status": status,
+        "changed_on": changed_on,
+        "is_start": 1 if is_start else 0,
+        "created_at": utc_now(),
+    }
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO jobs_status_changes (id, application_id, status, changed_on, is_start, created_at)
+            VALUES (:id, :application_id, :status, :changed_on, :is_start, :created_at)
+            """,
+            record,
+        )
+    return {**record, "is_start": is_start}
+
+
+def has_start_change(application_id: str) -> bool:
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT 1 FROM jobs_status_changes WHERE application_id = ? AND is_start = 1",
+            (application_id,),
+        ).fetchone()
+    return row is not None
+
+
+def move_start_change(application_id: str, changed_on: str) -> None:
+    with connect() as connection:
+        connection.execute(
+            "UPDATE jobs_status_changes SET changed_on = ? WHERE application_id = ? AND is_start = 1",
+            (changed_on, application_id),
+        )
+
+
+def _resume_row(row: sqlite3.Row) -> dict:
+    item = dict(row)
+    item["is_main"] = bool(item["is_main"])
+    return item
+
+
+def list_resumes() -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT jobs_resumes.*,
+                   (SELECT COUNT(*) FROM jobs_applications
+                    WHERE jobs_applications.resume_id = jobs_resumes.id) AS used_by
+            FROM jobs_resumes
+            ORDER BY uploaded_at DESC, rowid DESC
+            """
+        ).fetchall()
+    return [_resume_row(row) for row in rows]
+
+
+def get_resume(resume_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute("SELECT * FROM jobs_resumes WHERE id = ?", (resume_id,)).fetchone()
+    return _resume_row(row) if row else None
+
+
+def insert_resume(record: dict, content: bytes) -> dict:
+    (uploads_dir() / record["stored_name"]).write_bytes(content)
+    with connect() as connection:
+        has_main = connection.execute("SELECT 1 FROM jobs_resumes WHERE is_main = 1").fetchone()
+        connection.execute(
+            """
+            INSERT INTO jobs_resumes (
+                id, original_name, stored_name, content_type, size_bytes, is_main, uploaded_at
+            ) VALUES (
+                :id, :original_name, :stored_name, :content_type, :size_bytes, :is_main, :uploaded_at
+            )
+            """,
+            {**record, "is_main": 0 if has_main else 1},
+        )
+    saved = get_resume(record["id"])
+    assert saved is not None
+    return saved
+
+
+def set_main_resume(resume_id: str) -> None:
+    with connect() as connection:
+        connection.execute("UPDATE jobs_resumes SET is_main = 0")
+        connection.execute("UPDATE jobs_resumes SET is_main = 1 WHERE id = ?", (resume_id,))
+
+
+def applications_using_resume(resume_id: str) -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT id, company, position FROM jobs_applications
+            WHERE resume_id = ?
+            ORDER BY company COLLATE NOCASE, position COLLATE NOCASE
+            """,
+            (resume_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def delete_resume(resume_id: str) -> None:
+    record = get_resume(resume_id)
+    if record is None:
+        return
+    path = uploads_dir() / record["stored_name"]
+    if path.exists():
+        path.unlink()
+    with connect() as connection:
+        connection.execute("DELETE FROM jobs_resumes WHERE id = ?", (resume_id,))
+
+
+_ACTIVITY_FIELDS = ("company", "company_address", "person_contacted", "type_of_work", "result")
+
+
+def list_activities() -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(
+            "SELECT * FROM jobs_activities ORDER BY activity_on, created_at, rowid"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def get_activity(activity_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute("SELECT * FROM jobs_activities WHERE id = ?", (activity_id,)).fetchone()
+    return row_to_dict(row)
+
+
+def save_activity(record: dict) -> dict:
+    now = utc_now()
+    activity_id = record.get("id") or uuid.uuid4().hex
+    existing = get_activity(activity_id)
+    payload = {
+        "id": activity_id,
+        "activity_on": record["activity_on"],
+        **{field: _optional_text(record.get(field)) for field in _ACTIVITY_FIELDS},
+        "created_at": existing["created_at"] if existing else now,
+        "updated_at": now,
+    }
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO jobs_activities (
+                id, activity_on, company, company_address, person_contacted, type_of_work, result,
+                created_at, updated_at
+            ) VALUES (
+                :id, :activity_on, :company, :company_address, :person_contacted, :type_of_work, :result,
+                :created_at, :updated_at
+            )
+            ON CONFLICT(id) DO UPDATE SET
+                activity_on = excluded.activity_on,
+                company = excluded.company,
+                company_address = excluded.company_address,
+                person_contacted = excluded.person_contacted,
+                type_of_work = excluded.type_of_work,
+                result = excluded.result,
+                updated_at = excluded.updated_at
+            """,
+            payload,
+        )
+    saved = get_activity(activity_id)
+    assert saved is not None
+    return saved
+
+
+def delete_activity(activity_id: str) -> bool:
+    with connect() as connection:
+        cursor = connection.execute("DELETE FROM jobs_activities WHERE id = ?", (activity_id,))
+    return cursor.rowcount > 0
+
+
+def get_certification() -> dict:
+    with connect() as connection:
+        row = connection.execute("SELECT * FROM jobs_certification WHERE id = 1").fetchone()
+    if row is None:
+        return {"enabled": False, "first_on": None, "updated_at": None}
+    item = dict(row)
+    item["enabled"] = bool(item["enabled"])
+    item.pop("id", None)
+    return item
+
+
+def save_certification(enabled: bool, first_on: str | None) -> dict:
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO jobs_certification (id, enabled, first_on, updated_at)
+            VALUES (1, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                enabled = excluded.enabled,
+                first_on = excluded.first_on,
+                updated_at = excluded.updated_at
+            """,
+            (1 if enabled else 0, first_on, utc_now()),
+        )
+    return get_certification()
+
+
+def list_certification_events() -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT jobs_certification_events.event_id, jobs_certification_events.occurs_on,
+                   calendar_events.starts_at_utc
+            FROM jobs_certification_events
+            JOIN calendar_events ON calendar_events.id = jobs_certification_events.event_id
+            ORDER BY calendar_events.starts_at_utc
+            """
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def add_certification_event(event_id: str, occurs_on: str) -> None:
+    with connect() as connection:
+        connection.execute(
+            "INSERT INTO jobs_certification_events (event_id, occurs_on) VALUES (?, ?)",
+            (event_id, occurs_on),
+        )
+
+
+def is_certification_event(event_id: str) -> bool:
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT 1 FROM jobs_certification_events WHERE event_id = ?",
+            (event_id,),
+        ).fetchone()
+    return row is not None

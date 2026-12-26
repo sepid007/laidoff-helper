@@ -478,3 +478,91 @@ def test_deleting_person_removes_history_and_calendar(client: TestClient) -> Non
     assert response.status_code == 200
     assert client.get("/api/people").json()["people"] == []
     assert all(event["id"] != event_id for event in client.get("/api/events").json()["events"])
+
+
+def test_add_follow_up_without_contact(client: TestClient) -> None:
+    ready(client)
+    person = add_person(client, company="Northwind")
+    created = client.post(f"/api/people/{person['id']}/follow-ups", json={"follow_up_choice": "1_week"})
+    assert created.status_code == 200, created.text
+    follow_up = created.json()
+    assert follow_up["follow_up_on"] == (TODAY + timedelta(days=7)).isoformat()
+    assert follow_up["contact_id"] is None
+    assert follow_up["status"] == "open"
+    event = event_for(client, follow_up["event_id"])
+    assert event["title"] == "Follow up: Jordan Lee"
+    assert event["time"] == "09:00"
+    assert [item["offset"] for item in event["reminders"]] == ["1_hour"]
+
+    detail = client.get(f"/api/people/{person['id']}").json()
+    assert detail["contacts"] == []
+    assert detail["follow_up"]["id"] == follow_up["id"]
+
+    again = client.post(
+        f"/api/people/{person['id']}/follow-ups",
+        json={"follow_up_on": (TODAY + timedelta(days=2)).isoformat()},
+    )
+    assert again.status_code == 409
+    assert again.json()["follow_up"]["id"] == follow_up["id"]
+    assert "already has an open follow-up" in again.json()["detail"]
+
+    log_contact(client, person["id"])
+    assert client.get(f"/api/people/{person['id']}").json()["follow_up"] is None
+
+
+def test_add_follow_up_date_rules(client: TestClient) -> None:
+    ready(client)
+    person = add_person(client)
+    missing = client.post(f"/api/people/{person['id']}/follow-ups", json={})
+    assert missing.status_code == 400
+    past = client.post(
+        f"/api/people/{person['id']}/follow-ups",
+        json={"follow_up_on": (TODAY - timedelta(days=1)).isoformat()},
+    )
+    assert past.status_code == 400
+    assert past.json()["detail"] == "The follow-up date must be today or later"
+    picked = client.post(f"/api/people/{person['id']}/follow-ups", json={"follow_up_on": TODAY.isoformat()})
+    assert picked.status_code == 200
+    assert client.post("/api/people/nope/follow-ups", json={"follow_up_choice": "3_days"}).status_code == 404
+
+
+def test_follow_up_contact_becomes_optional_on_startup(client: TestClient) -> None:
+    from backend.app import db
+
+    ready(client)
+    person = add_person(client)
+    saved = log_contact(client, person["id"], follow_up=True, follow_up_on=TODAY.isoformat())
+    with db.connect() as connection:
+        rows = [dict(row) for row in connection.execute("SELECT * FROM people_follow_ups").fetchall()]
+        connection.executescript(
+            """
+            DROP TABLE people_follow_ups;
+            CREATE TABLE people_follow_ups (
+                id TEXT PRIMARY KEY,
+                person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+                contact_id TEXT NOT NULL REFERENCES people_contacts(id) ON DELETE CASCADE,
+                follow_up_on TEXT NOT NULL,
+                status TEXT NOT NULL,
+                event_id TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            """
+        )
+        for row in rows:
+            connection.execute(
+                """
+                INSERT INTO people_follow_ups VALUES (
+                    :id, :person_id, :contact_id, :follow_up_on, :status, :event_id, :created_at, :updated_at
+                )
+                """,
+                row,
+            )
+
+    db.init_db()
+    with db.connect() as connection:
+        columns = {row[1]: row[3] for row in connection.execute("PRAGMA table_info(people_follow_ups)")}
+    assert columns["contact_id"] == 0
+    detail = client.get(f"/api/people/{person['id']}").json()
+    assert detail["follow_up"]["id"] == saved["follow_up"]["id"]
+    assert detail["follow_up"]["contact_id"] == saved["contact"]["id"]

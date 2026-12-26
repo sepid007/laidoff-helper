@@ -10,6 +10,8 @@ from backend.app import db
 
 Sender = Callable[[str, str, str], None]
 
+MYEDD_URL = "https://myedd.edd.ca.gov/"
+
 _sender: Sender | None = None
 
 
@@ -82,4 +84,6 @@ def reminder_message(event: dict) -> tuple[str, str]:
         f"{date_value} {time_value} {event['time_zone']}\n"
         f"Open the event: {link}"
     )
+    if db.is_certification_event(event["id"]):
+        text += f"\nmyEDD: {MYEDD_URL}"
     return subject, text

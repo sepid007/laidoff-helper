@@ -280,7 +280,7 @@ class ContactOut(BaseModel):
 class FollowUpOut(BaseModel):
     id: str
     person_id: str
-    contact_id: str
+    contact_id: str | None = None
     follow_up_on: str
     status: str
     event_id: str | None = None
@@ -300,3 +300,138 @@ class ContactSaveOut(BaseModel):
 
 class FollowUpMoveIn(BaseModel):
     follow_up_on: str = ""
+
+
+class FollowUpCreateIn(BaseModel):
+    follow_up_on: str | None = None
+    follow_up_choice: str | None = None
+
+
+class ApplicationIn(BaseModel):
+    company: str = ""
+    company_address: str | None = None
+    position: str = ""
+    type_of_work: str | None = None
+    job_id: str | None = None
+    found_at: str | None = None
+    link: str | None = None
+    description: str | None = None
+    person_contacted: str | None = None
+    notes: str | None = None
+    status: str = "Saved"
+    applied_on: str | None = None
+    resume_id: str | None = None
+
+
+class ApplicationOut(BaseModel):
+    id: str
+    company: str
+    company_address: str | None = None
+    position: str
+    type_of_work: str | None = None
+    job_id: str | None = None
+    found_at: str | None = None
+    link: str | None = None
+    description: str | None = None
+    person_contacted: str | None = None
+    notes: str | None = None
+    status: str
+    applied_on: str | None = None
+    resume_id: str | None = None
+    resume_name: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class ApplicationListOut(BaseModel):
+    applications: list[ApplicationOut]
+
+
+class StatusChangeIn(BaseModel):
+    status: str = ""
+    changed_on: str | None = None
+
+
+class StatusChangeOut(BaseModel):
+    id: str
+    status: str
+    changed_on: str
+    is_start: bool
+
+
+class CompanyPersonOut(BaseModel):
+    id: str
+    name: str
+    email: str | None = None
+    phone: str | None = None
+    company: str | None = None
+    next_follow_up: str | None = None
+
+
+class ApplicationDetailOut(ApplicationOut):
+    history: list[StatusChangeOut] = []
+    people: list[CompanyPersonOut] = []
+
+
+class ResumeOut(BaseModel):
+    id: str
+    original_name: str
+    content_type: str | None = None
+    size_bytes: int
+    is_main: bool
+    uploaded_at: str
+    used_by: int = 0
+
+
+class ResumeListOut(BaseModel):
+    resumes: list[ResumeOut]
+
+
+class ActivityIn(BaseModel):
+    activity_on: str = ""
+    company: str | None = None
+    company_address: str | None = None
+    person_contacted: str | None = None
+    type_of_work: str | None = None
+    result: str | None = None
+
+
+class ActivityOut(ActivityIn):
+    id: str
+    created_at: str
+    updated_at: str
+
+
+class EddRowOut(BaseModel):
+    week_start: str
+    date: str
+    company: str | None = None
+    company_address: str | None = None
+    person_contacted: str | None = None
+    type_of_work: str | None = None
+    result: str | None = None
+    missing: list[str] = []
+    source: str
+    source_id: str
+
+
+class EddWeekOut(BaseModel):
+    week_start: str
+    week_end: str
+    rows: list[EddRowOut] = []
+
+
+class EddRecordOut(BaseModel):
+    weeks: list[EddWeekOut]
+
+
+class CertificationIn(BaseModel):
+    enabled: bool = False
+    first_on: str | None = None
+
+
+class CertificationOut(BaseModel):
+    enabled: bool
+    first_on: str | None = None
+    upcoming: list[str] = []
+    myedd_url: str

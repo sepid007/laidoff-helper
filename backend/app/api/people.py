@@ -6,10 +6,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 
 from backend.app import db
 from backend.app.api.events import local_parts, to_utc
-from backend.app.models import ContactIn, FollowUpMoveIn, PersonIn
+from backend.app.models import ContactIn, FollowUpCreateIn, FollowUpMoveIn, PersonIn
 from backend.app.reminder_job import sync_reminders
 
 router = APIRouter()
@@ -337,6 +338,44 @@ def remove_contact(contact_id: str) -> dict:
     if not db.delete_contact(contact_id):
         raise HTTPException(status_code=404, detail="Contact not found")
     return {"ok": True}
+
+
+@router.post("/people/{person_id}/follow-ups", response_model=None)
+def create_follow_up(person_id: str, payload: FollowUpCreateIn) -> dict | JSONResponse:
+    _gate()
+    person = db.get_person(person_id)
+    if person is None:
+        raise HTTPException(status_code=404, detail="Person not found")
+    if payload.follow_up_on:
+        follow_up_on = _day(payload.follow_up_on, "Follow-up date")
+    elif payload.follow_up_choice:
+        days = QUICK_CHOICES.get(payload.follow_up_choice)
+        if days is None:
+            raise HTTPException(status_code=400, detail="Follow-up choice is not valid")
+        follow_up_on = local_today() + timedelta(days=days)
+    else:
+        raise HTTPException(status_code=400, detail="A follow-up date is required")
+    if follow_up_on < local_today():
+        raise HTTPException(status_code=400, detail="The follow-up date must be today or later")
+    open_item = db.open_follow_up(person_id)
+    if open_item is not None:
+        return JSONResponse(
+            status_code=409,
+            content={
+                "detail": f"{person['name']} already has an open follow-up on {open_item['follow_up_on']}.",
+                "follow_up": open_item,
+            },
+        )
+    event = _create_follow_up_event(person, follow_up_on.isoformat())
+    return db.save_follow_up(
+        {
+            "person_id": person_id,
+            "contact_id": None,
+            "follow_up_on": follow_up_on.isoformat(),
+            "status": "open",
+            "event_id": event["id"],
+        }
+    )
 
 
 @router.post("/follow-ups/{follow_up_id}/done")

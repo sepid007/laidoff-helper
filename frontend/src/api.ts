@@ -580,7 +580,7 @@ export type ContactEntry = {
 export type FollowUp = {
   id: string;
   person_id: string;
-  contact_id: string;
+  contact_id: string | null;
   follow_up_on: string;
   status: string;
   event_id?: string | null;
@@ -672,4 +672,237 @@ export function moveFollowUp(id: string, followUpOn: string): Promise<FollowUp> 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ follow_up_on: followUpOn }),
   });
+}
+
+export type FollowUpResult = {
+  created: boolean;
+  follow_up: FollowUp;
+  message?: string;
+};
+
+export async function addPersonFollowUp(
+  personId: string,
+  choice: { follow_up_on?: string; follow_up_choice?: string },
+): Promise<FollowUpResult> {
+  const response = await apiFetch(`/api/people/${personId}/follow-ups`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(choice),
+  });
+  if (response.status === 409) {
+    const body = await response.json();
+    return { created: false, follow_up: body.follow_up, message: body.detail };
+  }
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return { created: true, follow_up: await response.json() };
+}
+
+export const JOB_STATUSES = ["Saved", "Applied", "Interview", "Offer", "Rejected", "No response"] as const;
+
+export type JobStatus = (typeof JOB_STATUSES)[number];
+
+export type JobApplication = {
+  id: string;
+  company: string;
+  company_address?: string | null;
+  position: string;
+  type_of_work?: string | null;
+  job_id?: string | null;
+  found_at?: string | null;
+  link?: string | null;
+  description?: string | null;
+  person_contacted?: string | null;
+  notes?: string | null;
+  status: JobStatus;
+  applied_on?: string | null;
+  resume_id?: string | null;
+  resume_name?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type JobApplicationInput = {
+  company: string;
+  company_address?: string;
+  position: string;
+  type_of_work?: string;
+  job_id?: string;
+  found_at?: string;
+  link?: string;
+  description?: string;
+  person_contacted?: string;
+  notes?: string;
+  status?: JobStatus;
+  applied_on?: string | null;
+  resume_id?: string | null;
+};
+
+export type StatusChange = {
+  id: string;
+  status: JobStatus;
+  changed_on: string;
+  is_start: boolean;
+};
+
+export type CompanyPerson = {
+  id: string;
+  name: string;
+  email?: string | null;
+  phone?: string | null;
+  company?: string | null;
+  next_follow_up?: string | null;
+};
+
+export type JobApplicationDetail = JobApplication & {
+  history: StatusChange[];
+  people: CompanyPerson[];
+};
+
+export type ResumeVersion = {
+  id: string;
+  original_name: string;
+  content_type?: string | null;
+  size_bytes: number;
+  is_main: boolean;
+  uploaded_at: string;
+  used_by: number;
+};
+
+export type WorkActivityInput = {
+  activity_on: string;
+  company?: string;
+  company_address?: string;
+  person_contacted?: string;
+  type_of_work?: string;
+  result?: string;
+};
+
+export type WorkActivity = WorkActivityInput & {
+  id: string;
+};
+
+export type EddField = "company" | "company_address" | "person_contacted" | "type_of_work" | "result";
+
+export type EddRow = {
+  week_start: string;
+  date: string;
+  company?: string | null;
+  company_address?: string | null;
+  person_contacted?: string | null;
+  type_of_work?: string | null;
+  result?: string | null;
+  missing: EddField[];
+  source: "application" | "activity";
+  source_id: string;
+};
+
+export type EddWeek = {
+  week_start: string;
+  week_end: string;
+  rows: EddRow[];
+};
+
+export type CertificationSetting = {
+  enabled: boolean;
+  first_on?: string | null;
+  upcoming: string[];
+  myedd_url: string;
+};
+
+async function jobsJson<T>(input: string, init?: RequestInit): Promise<T> {
+  const response = await apiFetch(input, init);
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return response.json();
+}
+
+function jsonBody(method: string, body: unknown): RequestInit {
+  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+export function listApplications(): Promise<JobApplication[]> {
+  return jobsJson<{ applications: JobApplication[] }>("/api/jobs/applications").then((body) => body.applications);
+}
+
+export function getApplication(id: string): Promise<JobApplicationDetail> {
+  return jobsJson(`/api/jobs/applications/${id}`);
+}
+
+export function createApplication(application: JobApplicationInput): Promise<JobApplication> {
+  return jobsJson("/api/jobs/applications", jsonBody("POST", application));
+}
+
+export function updateApplication(id: string, application: JobApplicationInput): Promise<JobApplication> {
+  return jobsJson(`/api/jobs/applications/${id}`, jsonBody("PUT", application));
+}
+
+export function changeApplicationStatus(id: string, status: JobStatus, changedOn: string): Promise<JobApplicationDetail> {
+  return jobsJson(`/api/jobs/applications/${id}/status`, jsonBody("POST", { status, changed_on: changedOn }));
+}
+
+export function deleteApplication(id: string): Promise<void> {
+  return jobsJson(`/api/jobs/applications/${id}`, { method: "DELETE" });
+}
+
+export function listResumes(): Promise<ResumeVersion[]> {
+  return jobsJson<{ resumes: ResumeVersion[] }>("/api/jobs/resumes").then((body) => body.resumes);
+}
+
+export function uploadResume(file: File): Promise<ResumeVersion> {
+  const form = new FormData();
+  form.append("file", file);
+  return jobsJson("/api/jobs/resumes", { method: "POST", body: form });
+}
+
+export function makeMainResume(id: string): Promise<void> {
+  return jobsJson(`/api/jobs/resumes/${id}/main`, { method: "POST" });
+}
+
+export function deleteResume(id: string): Promise<void> {
+  return jobsJson(`/api/jobs/resumes/${id}`, { method: "DELETE" });
+}
+
+export function resumeDownloadUrl(id: string): string {
+  return `/api/jobs/resumes/${id}`;
+}
+
+export function getEddRecord(): Promise<EddWeek[]> {
+  return jobsJson<{ weeks: EddWeek[] }>("/api/jobs/edd").then((body) => body.weeks);
+}
+
+export function createActivity(activity: WorkActivityInput): Promise<WorkActivity> {
+  return jobsJson("/api/jobs/activities", jsonBody("POST", activity));
+}
+
+export function updateActivity(id: string, activity: WorkActivityInput): Promise<WorkActivity> {
+  return jobsJson(`/api/jobs/activities/${id}`, jsonBody("PUT", activity));
+}
+
+export function deleteActivity(id: string): Promise<void> {
+  return jobsJson(`/api/jobs/activities/${id}`, { method: "DELETE" });
+}
+
+export function eddExportUrl(format: "csv" | "pdf", weeks: string[]): string {
+  const params = new URLSearchParams();
+  weeks.forEach((week) => params.append("weeks", week));
+  return `/api/jobs/edd/export.${format}?${params.toString()}`;
+}
+
+export async function downloadEddExport(format: "csv" | "pdf", weeks: string[]): Promise<Blob> {
+  const response = await apiFetch(eddExportUrl(format, weeks));
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return response.blob();
+}
+
+export function getCertification(): Promise<CertificationSetting> {
+  return jobsJson("/api/jobs/certification");
+}
+
+export function saveCertification(enabled: boolean, firstOn?: string): Promise<CertificationSetting> {
+  return jobsJson("/api/jobs/certification", jsonBody("PUT", { enabled, first_on: firstOn ?? null }));
 }

@@ -44,6 +44,12 @@ describe("navigation", () => {
       if (url === "/api/reminders/failed") {
         return jsonResponse({ reminders: [] });
       }
+      if (url === "/api/jobs/applications") {
+        return jsonResponse({ applications: [] });
+      }
+      if (url === "/api/jobs/resumes") {
+        return jsonResponse({ resumes: [] });
+      }
       return jsonResponse({ detail: "not found" }, 404);
     });
     const container = await renderApp();
@@ -60,6 +66,7 @@ describe("navigation", () => {
       ["Calendar", "#calendar"],
       ["Money", "#money"],
       ["People", "#people"],
+      ["Jobs", "#jobs"],
     ]);
     expect(container.querySelector("nav")?.textContent).not.toContain("Sign in");
     expect(container.querySelector("nav input")).toBeNull();
@@ -71,6 +78,7 @@ describe("navigation", () => {
     expect(container.querySelector("#calendar")).toBeTruthy();
     expect(container.querySelector("#money")).toBeTruthy();
     expect(container.querySelector("#people")).toBeTruthy();
+    expect(container.querySelector("#jobs")).toBeTruthy();
   });
 
   it("shows only Calendar when Calendar is chosen", async () => {
@@ -94,6 +102,12 @@ describe("navigation", () => {
       if (url === "/api/reminders/failed") {
         return jsonResponse({ reminders: [] });
       }
+      if (url === "/api/jobs/applications") {
+        return jsonResponse({ applications: [] });
+      }
+      if (url === "/api/jobs/resumes") {
+        return jsonResponse({ resumes: [] });
+      }
       return jsonResponse({ detail: "not found" }, 404);
     });
     window.location.hash = "#profile";
@@ -102,7 +116,7 @@ describe("navigation", () => {
       (container.querySelector('nav a[href="#calendar"]') as HTMLAnchorElement).click();
       await Promise.resolve();
     });
-    const visible = ["#profile", "#files", "#checklist", "#journals", "#calendar", "#money", "#people"].filter((id) => {
+    const visible = ["#profile", "#files", "#checklist", "#journals", "#calendar", "#money", "#people", "#jobs"].filter((id) => {
       const element = container.querySelector(id) as HTMLElement | null;
       return element !== null && element.closest("[hidden]") === null;
     });
@@ -132,6 +146,12 @@ describe("navigation", () => {
       if (url === "/api/reminders/failed") {
         return jsonResponse({ reminders: [] });
       }
+      if (url === "/api/jobs/applications") {
+        return jsonResponse({ applications: [] });
+      }
+      if (url === "/api/jobs/resumes") {
+        return jsonResponse({ resumes: [] });
+      }
       return jsonResponse({ detail: "not found" }, 404);
     });
     window.location.hash = "#profile";
@@ -141,13 +161,13 @@ describe("navigation", () => {
     });
 
     const visible = () =>
-      ["#profile", "#files", "#checklist", "#journals", "#calendar", "#money", "#people"].filter((id) => {
+      ["#profile", "#files", "#checklist", "#journals", "#calendar", "#money", "#people", "#jobs"].filter((id) => {
         const element = container.querySelector(id) as HTMLElement | null;
         return element !== null && element.closest("[hidden]") === null;
       });
 
     const scrollTo = vi.spyOn(window, "scrollTo");
-    for (const id of ["#profile", "#files", "#checklist", "#journals", "#calendar", "#money", "#people", "#checklist", "#files", "#profile"]) {
+    for (const id of ["#profile", "#files", "#checklist", "#journals", "#calendar", "#money", "#people", "#jobs", "#checklist", "#files", "#profile"]) {
       scrollTo.mockClear();
       await act(async () => {
         (container.querySelector(`nav a[href="${id}"]`) as HTMLAnchorElement).click();
