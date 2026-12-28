@@ -300,18 +300,16 @@ def build_graph(ctx: jobs_tools.AgentContext):
         _save_research()
         return {}
 
-    def drafts_node(_state: ResearchState) -> dict:
-        extra = [item.get("person_id") or item["source"] for item in _kept("person_you_know")]
-        steps = [
-            ("referral", lambda: jobs_agent._referrals(writer, extra)),
-            ("comparison", lambda: jobs_agent._comparison(writer)),
-            ("cover_letter", lambda: jobs_agent._cover_letter(writer)),
-        ]
+    def fit_node(_state: ResearchState) -> dict:
         try:
-            ctx.runner.sections(steps)
+            from backend.app import jobs_fit
+
+            jobs_fit.score_parts(writer)
         except jobs_agent.StopRun as stop:
             ctx.stop = stop
             ctx.runner.log("stopped", stop.reason)
+        except Exception:
+            ctx.runner.log("error", "The fit score could not be written", "fit")
         return {}
 
     def approval_gate(_state: ResearchState) -> dict:
@@ -351,7 +349,7 @@ def build_graph(ctx: jobs_tools.AgentContext):
     graph.add_node("tools", tools_node)
     graph.add_node("fallback", fallback_node)
     graph.add_node("sections", sections_node)
-    graph.add_node("drafts", drafts_node)
+    graph.add_node("fit", fit_node)
     graph.add_node("approval_gate", approval_gate)
     graph.add_edge(START, "context")
     graph.add_edge("context", "agent")
@@ -366,8 +364,8 @@ def build_graph(ctx: jobs_tools.AgentContext):
         {"agent": "agent", "fallback": "fallback", "sections": "sections"},
     )
     graph.add_edge("fallback", "sections")
-    graph.add_edge("sections", "drafts")
-    graph.add_edge("drafts", "approval_gate")
+    graph.add_edge("sections", "fit")
+    graph.add_edge("fit", "approval_gate")
     graph.add_edge("approval_gate", END)
     return graph.compile()
 

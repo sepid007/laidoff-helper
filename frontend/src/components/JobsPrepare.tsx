@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import {
+  AgentRequestError,
   AgentRun,
   AgentStatus,
   JobApplication,
@@ -60,12 +61,16 @@ export default function JobsPrepare({ status, application = null, onFields, onSa
   const [chosen, setChosen] = useState<Set<PreparedFieldName>>(new Set());
   const [lastRun, setLastRun] = useState<AgentRun | null>(null);
   const [showLog, setShowLog] = useState(false);
+  const [instructionLines, setInstructionLines] = useState<string[]>([]);
   const controller = useRef<AbortController | null>(null);
 
-  async function handlePrepare() {
+  async function handlePrepare(safetyConfirmed = false) {
     setError("");
     setNotice("");
     setResult(null);
+    if (!safetyConfirmed) {
+      setInstructionLines([]);
+    }
     const value = input.trim();
     if (!value) {
       setError("Paste a job link or the job description text.");
@@ -77,7 +82,11 @@ export default function JobsPrepare({ status, application = null, onFields, onSa
     setPreparing(true);
     try {
       const prepared = await prepareApplication(
-        { ...(isLink ? { link: value } : { text: value }), ...(application ? { application_id: application.id } : {}) },
+        {
+          ...(isLink ? { link: value } : { text: value }),
+          ...(application ? { application_id: application.id } : {}),
+          ...(safetyConfirmed ? { safety_confirmed: true } : {}),
+        },
         current.signal,
       );
       setLastRun(prepared.run);
@@ -96,7 +105,11 @@ export default function JobsPrepare({ status, application = null, onFields, onSa
       }
     } catch (err) {
       if (!current.signal.aborted) {
-        setError(err instanceof Error ? err.message : "Could not prepare the application");
+        if (err instanceof AgentRequestError && err.instructionLines.length > 0) {
+          setInstructionLines(err.instructionLines);
+        } else {
+          setError(err instanceof Error ? err.message : "Could not prepare the application");
+        }
       }
     } finally {
       if (controller.current === current) {
@@ -168,6 +181,33 @@ export default function JobsPrepare({ status, application = null, onFields, onSa
       </p>
       {error ? <StatusMessage kind="error" message={error} /> : null}
       {notice ? <StatusMessage kind="notice" message={notice} /> : null}
+      {instructionLines.length > 0 ? (
+        <div className="agent-confirm" role="alertdialog" aria-label="Instruction-like lines in this posting">
+          <h5>Instruction-like lines in this posting</h5>
+          <ul>
+            {instructionLines.map((line) => (
+              <li key={line}>
+                <blockquote className="agent-quote">{line}</blockquote>
+              </li>
+            ))}
+          </ul>
+          <div className="jobs-actions">
+            <Button type="button" onClick={() => void handlePrepare(true)}>
+              Continue
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setInstructionLines([]);
+                setNotice("Stopped. The posting text was left unchanged.");
+              }}
+            >
+              Stop
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <Field id={`${idPrefix}-input`} label="Job link or job description">
         <textarea
           id={`${idPrefix}-input`}

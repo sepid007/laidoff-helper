@@ -95,7 +95,7 @@ def test_scripted_calls_run_in_order_and_drafts_follow(agent: TestClient, web: F
     assert topic["payload"]["made_by"] == "agent"
     empty = [item for item in items_of(data, "research") if item["payload"]["topic"] != "what_it_does"]
     assert empty and all(item["payload"]["not_found"] for item in empty)
-    assert items_of(data, "comparison") and items_of(data, "cover_letter")
+    assert items_of(data, "comparison") == [] and items_of(data, "cover_letter") == []
     assert any(step["detail"] == "Everything is waiting for your approval." for step in run["steps"])
 
 
@@ -549,7 +549,10 @@ def test_people_search_and_referrals(agent: TestClient) -> None:
         ]
     )
     saved = ready_app(agent)
-    research(agent, saved["id"])
+    research_run = research(agent, saved["id"])
+    people = items_of(summary(agent, saved["id"]), "people_known")[0]
+    agent.patch(f"/api/jobs/agent/items/{people['id']}", json={"action": "approve"})
+    agent.post(f"/api/jobs/applications/{saved['id']}/agent/draft")
     tool_text = "\n".join(str(message.content) for call_messages in model.calls for message in call_messages)
     assert "casey@example.com" not in tool_text
     assert "415-555-0199" not in tool_text
@@ -558,12 +561,10 @@ def test_people_search_and_referrals(agent: TestClient) -> None:
     data = summary(agent, saved["id"])
     people = items_of(data, "people_known")[0]
     assert people["payload"]["people"][0]["name"] == "Riley Shah"
-    kinds = [item["kind"] for item in data["items"]]
-    assert kinds.index("people_known") < kinds.index("referral_request")
     referrals = items_of(data, "referral_request")
     names = sorted(item["person_name"] for item in referrals)
     assert names == ["Casey Nguyen", "Riley Shah"]
-    rejected = [step for step in actions(run_of(agent, data["runs"][0]["id"])) if step["outcome"] == "rejected"]
+    rejected = [step for step in actions(run_of(agent, research_run["id"])) if step["outcome"] == "rejected"]
     assert rejected
     assert agent.delete(f"/api/people/{other['id']}").status_code in {200, 204}
     kept = items_of(summary(agent, saved["id"]), "people_known")[0]

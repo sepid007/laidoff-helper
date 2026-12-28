@@ -1508,6 +1508,16 @@ main:has(#jobs:not([hidden])) .page-header {
   min-width: 0;
 }
 
+.agent-review {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.agent-review h6 {
+  margin: 0;
+}
+
 .agent-draft {
   padding: 0.75rem;
   border: 1px solid var(--border);

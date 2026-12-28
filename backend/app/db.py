@@ -386,6 +386,56 @@ def init_db() -> None:
         if "email" not in columns:
             connection.execute("ALTER TABLE profile ADD COLUMN email TEXT")
         _add_agent_columns(connection)
+        _add_columns(
+            connection,
+            "profile",
+            {
+                "career_goals": "TEXT",
+                "preferred_locations": "TEXT",
+                "remote_preference": "TEXT",
+                "work_authorization": "TEXT",
+            },
+        )
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS jobs_fit_scores (
+                id TEXT PRIMARY KEY,
+                application_id TEXT NOT NULL UNIQUE REFERENCES jobs_applications(id) ON DELETE CASCADE,
+                run_id TEXT NOT NULL,
+                partial INTEGER NOT NULL,
+                career_goals_used TEXT,
+                profile_note TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS jobs_fit_checks (
+                application_id TEXT PRIMARY KEY REFERENCES jobs_applications(id) ON DELETE CASCADE,
+                location_result TEXT NOT NULL,
+                location_quote TEXT NOT NULL DEFAULT '',
+                remote_result TEXT NOT NULL,
+                remote_quote TEXT NOT NULL DEFAULT '',
+                authorization_result TEXT NOT NULL,
+                authorization_quote TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS jobs_applied_copies (
+                application_id TEXT PRIMARY KEY REFERENCES jobs_applications(id) ON DELETE CASCADE,
+                applied_on TEXT NOT NULL,
+                posting_text TEXT NOT NULL,
+                resume_text TEXT NOT NULL DEFAULT '',
+                letter_text TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS jobs_followup_suggestions (
+                id TEXT PRIMARY KEY,
+                application_id TEXT NOT NULL REFERENCES jobs_applications(id) ON DELETE CASCADE,
+                sequence INTEGER NOT NULL,
+                proposed_on TEXT NOT NULL,
+                state TEXT NOT NULL,
+                event_id TEXT,
+                created_at TEXT NOT NULL,
+                decided_at TEXT
+            );
+            """
+        )
         connection.executescript(
             """
             CREATE TABLE IF NOT EXISTS agent_questions (
@@ -504,6 +554,10 @@ def save_profile(payload: dict) -> dict:
         "contact_information": (payload.get("contact_information") or "").strip() or None,
         "email": email,
         "notes": (payload.get("notes") or "").strip() or None,
+        "career_goals": (payload.get("career_goals") or "").strip() or None,
+        "preferred_locations": (payload.get("preferred_locations") or "").strip() or None,
+        "remote_preference": (payload.get("remote_preference") or "").strip() or None,
+        "work_authorization": (payload.get("work_authorization") or "").strip() or None,
         "updated_at": utc_now(),
     }
     with connect() as connection:
@@ -511,10 +565,12 @@ def save_profile(payload: dict) -> dict:
             """
             INSERT INTO profile (
                 id, name, last_employer, last_day_of_work,
-                contact_information, email, notes, updated_at
+                contact_information, email, notes, career_goals, preferred_locations,
+                remote_preference, work_authorization, updated_at
             ) VALUES (
                 :id, :name, :last_employer, :last_day_of_work,
-                :contact_information, :email, :notes, :updated_at
+                :contact_information, :email, :notes, :career_goals, :preferred_locations,
+                :remote_preference, :work_authorization, :updated_at
             )
             ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
@@ -523,6 +579,10 @@ def save_profile(payload: dict) -> dict:
                 contact_information = excluded.contact_information,
                 email = excluded.email,
                 notes = excluded.notes,
+                career_goals = excluded.career_goals,
+                preferred_locations = excluded.preferred_locations,
+                remote_preference = excluded.remote_preference,
+                work_authorization = excluded.work_authorization,
                 updated_at = excluded.updated_at
             """,
             record,
@@ -1685,6 +1745,7 @@ AGENT_RESEARCH_KINDS = (
     "interview_reports",
     "recruiter",
 )
+FIT_KINDS = ("fit_skills", "fit_experience", "fit_goals")
 
 
 def _agent_run_row(row: sqlite3.Row) -> dict:
@@ -1903,12 +1964,17 @@ def list_agent_items(application_id: str, include_discarded: bool = False) -> li
 
 
 def update_agent_item(item_id: str, **fields: object) -> dict:
-    allowed = {"state", "text", "edited", "decided_at"}
+    allowed = {"state", "text", "edited", "decided_at", "payload"}
     values = {}
     for key, value in fields.items():
         if key not in allowed:
             raise ValueError(f"Unknown item field {key}")
-        values[key] = (1 if value else 0) if key == "edited" else value
+        if key == "edited":
+            values[key] = 1 if value else 0
+        elif key == "payload":
+            values[key] = json.dumps(value or {})
+        else:
+            values[key] = value
     assignments = ", ".join(f"{key} = :{key}" for key in values)
     with connect() as connection:
         connection.execute(
@@ -2077,5 +2143,185 @@ def update_agent_suggestion(suggestion_id: str, **fields: object) -> dict:
             {**fields, "suggestion_id": suggestion_id},
         )
     saved = get_agent_suggestion(suggestion_id)
+    assert saved is not None
+    return saved
+
+
+def get_fit_score(application_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM jobs_fit_scores WHERE application_id = ?",
+            (application_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    saved = dict(row)
+    saved["partial"] = bool(saved["partial"])
+    return saved
+
+
+def save_fit_score(record: dict) -> dict:
+    payload = {
+        "id": uuid.uuid4().hex,
+        "career_goals_used": None,
+        "profile_note": None,
+        "created_at": utc_now(),
+        **record,
+        "partial": 1 if record.get("partial") else 0,
+    }
+    with connect() as connection:
+        connection.execute("DELETE FROM jobs_fit_scores WHERE application_id = ?", (payload["application_id"],))
+        connection.execute(
+            """
+            INSERT INTO jobs_fit_scores (
+                id, application_id, run_id, partial, career_goals_used, profile_note, created_at
+            ) VALUES (
+                :id, :application_id, :run_id, :partial, :career_goals_used, :profile_note, :created_at
+            )
+            """,
+            payload,
+        )
+    saved = get_fit_score(payload["application_id"])
+    assert saved is not None
+    return saved
+
+
+def update_fit_score_note(application_id: str, profile_note: str | None) -> None:
+    with connect() as connection:
+        connection.execute(
+            "UPDATE jobs_fit_scores SET profile_note = ? WHERE application_id = ?",
+            (profile_note, application_id),
+        )
+
+
+def get_fit_checks(application_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM jobs_fit_checks WHERE application_id = ?",
+            (application_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def save_fit_checks(application_id: str, checks: dict) -> dict:
+    payload = {
+        "application_id": application_id,
+        "location_result": checks["location_result"],
+        "location_quote": checks.get("location_quote") or "",
+        "remote_result": checks["remote_result"],
+        "remote_quote": checks.get("remote_quote") or "",
+        "authorization_result": checks["authorization_result"],
+        "authorization_quote": checks.get("authorization_quote") or "",
+    }
+    with connect() as connection:
+        connection.execute("DELETE FROM jobs_fit_checks WHERE application_id = ?", (application_id,))
+        connection.execute(
+            """
+            INSERT INTO jobs_fit_checks (
+                application_id, location_result, location_quote, remote_result, remote_quote,
+                authorization_result, authorization_quote
+            ) VALUES (
+                :application_id, :location_result, :location_quote, :remote_result, :remote_quote,
+                :authorization_result, :authorization_quote
+            )
+            """,
+            payload,
+        )
+    saved = get_fit_checks(application_id)
+    assert saved is not None
+    return saved
+
+
+def get_applied_copy(application_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM jobs_applied_copies WHERE application_id = ?",
+            (application_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def insert_applied_copy(record: dict) -> dict | None:
+    existing = get_applied_copy(record["application_id"])
+    if existing:
+        return None
+    payload = {
+        "posting_text": "",
+        "resume_text": "",
+        "letter_text": "",
+        "created_at": utc_now(),
+        **record,
+    }
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO jobs_applied_copies (
+                application_id, applied_on, posting_text, resume_text, letter_text, created_at
+            ) VALUES (
+                :application_id, :applied_on, :posting_text, :resume_text, :letter_text, :created_at
+            )
+            """,
+            payload,
+        )
+    return get_applied_copy(record["application_id"])
+
+
+def list_followup_suggestions(application_id: str, state: str | None = None) -> list[dict]:
+    query = "SELECT * FROM jobs_followup_suggestions WHERE application_id = ?"
+    params: list[object] = [application_id]
+    if state:
+        query += " AND state = ?"
+        params.append(state)
+    with connect() as connection:
+        rows = connection.execute(query + " ORDER BY created_at, rowid", params).fetchall()
+    return [dict(row) for row in rows]
+
+
+def get_followup_suggestion(suggestion_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM jobs_followup_suggestions WHERE id = ?",
+            (suggestion_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def insert_followup_suggestion(record: dict) -> dict:
+    payload = {
+        "id": uuid.uuid4().hex,
+        "state": "waiting",
+        "event_id": None,
+        "created_at": utc_now(),
+        "decided_at": None,
+        **record,
+    }
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO jobs_followup_suggestions (
+                id, application_id, sequence, proposed_on, state, event_id, created_at, decided_at
+            ) VALUES (
+                :id, :application_id, :sequence, :proposed_on, :state, :event_id, :created_at, :decided_at
+            )
+            """,
+            payload,
+        )
+    saved = get_followup_suggestion(payload["id"])
+    assert saved is not None
+    return saved
+
+
+def update_followup_suggestion(suggestion_id: str, **fields: object) -> dict:
+    allowed = {"state", "proposed_on", "event_id", "decided_at"}
+    for key in fields:
+        if key not in allowed:
+            raise ValueError(f"Unknown follow-up field {key}")
+    assignments = ", ".join(f"{key} = :{key}" for key in fields)
+    with connect() as connection:
+        connection.execute(
+            f"UPDATE jobs_followup_suggestions SET {assignments} WHERE id = :suggestion_id",
+            {**fields, "suggestion_id": suggestion_id},
+        )
+    saved = get_followup_suggestion(suggestion_id)
     assert saved is not None
     return saved

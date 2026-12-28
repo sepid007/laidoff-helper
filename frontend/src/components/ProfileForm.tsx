@@ -18,6 +18,10 @@ export default function ProfileForm({ initial, onSaved, onHide }: Props) {
   const [contact, setContact] = useState(initial?.contact_information ?? "");
   const [email, setEmail] = useState(initial?.email ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [careerGoals, setCareerGoals] = useState(initial?.career_goals ?? "");
+  const [preferredLocations, setPreferredLocations] = useState(initial?.preferred_locations ?? "");
+  const [remotePreference, setRemotePreference] = useState(initial?.remote_preference ?? "");
+  const [workAuthorization, setWorkAuthorization] = useState(initial?.work_authorization ?? "");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(Boolean(initial));
   const [justSaved, setJustSaved] = useState(false);
@@ -41,6 +45,10 @@ export default function ProfileForm({ initial, onSaved, onHide }: Props) {
         contact_information: contact,
         email,
         notes,
+        career_goals: careerGoals,
+        preferred_locations: preferredLocations,
+        remote_preference: remotePreference,
+        work_authorization: workAuthorization,
       });
       setName(profile.name);
       setLastEmployer(profile.last_employer ?? "");
@@ -48,6 +56,10 @@ export default function ProfileForm({ initial, onSaved, onHide }: Props) {
       setContact(profile.contact_information ?? "");
       setEmail(profile.email ?? "");
       setNotes(profile.notes ?? "");
+      setCareerGoals(profile.career_goals ?? "");
+      setPreferredLocations(profile.preferred_locations ?? "");
+      setRemotePreference(profile.remote_preference ?? "");
+      setWorkAuthorization(profile.work_authorization ?? "");
       setSaved(true);
       setJustSaved(true);
       setSavedAt(profile.updated_at ?? "");
@@ -113,6 +125,35 @@ export default function ProfileForm({ initial, onSaved, onHide }: Props) {
             rows={3}
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
+          />
+        </Field>
+        <Field id="career-goals" label="Career goals">
+          <textarea
+            id="career-goals"
+            rows={3}
+            value={careerGoals}
+            onChange={(event) => setCareerGoals(event.target.value)}
+          />
+        </Field>
+        <Field id="preferred-locations" label="Preferred locations">
+          <input
+            id="preferred-locations"
+            value={preferredLocations}
+            onChange={(event) => setPreferredLocations(event.target.value)}
+          />
+        </Field>
+        <Field id="remote-preference" label="Remote preference">
+          <input
+            id="remote-preference"
+            value={remotePreference}
+            onChange={(event) => setRemotePreference(event.target.value)}
+          />
+        </Field>
+        <Field id="work-authorization" label="Work authorization">
+          <input
+            id="work-authorization"
+            value={workAuthorization}
+            onChange={(event) => setWorkAuthorization(event.target.value)}
           />
         </Field>
         <Button type="submit" disabled={saving}>

@@ -17,6 +17,7 @@ import {
   coverLetterUrl,
   getAgentRun,
   getAgentSummary,
+  startDraft,
   startInterviewPrep,
   startResearch,
 } from "../api";
@@ -59,6 +60,7 @@ const RESEARCH_TOPICS = ["what_it_does", "recent_news", "size", "layoffs"];
 const RUN_KIND_LABELS: Record<AgentRun["kind"], string> = {
   prepare: "Prepare",
   research: "Research and drafts",
+  draft: "Drafts",
   interview_prep: "Practice questions",
 };
 
@@ -254,6 +256,9 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
   const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
   const [editingAnswer, setEditingAnswer] = useState<string | null>(null);
   const [questionErrors, setQuestionErrors] = useState<Record<string, string>>({});
+  const [instructionLines, setInstructionLines] = useState<string[]>([]);
+  const [safetyAction, setSafetyAction] = useState<"research" | "interview" | null>(null);
+  const [usedCopy, setUsedCopy] = useState(false);
 
   async function load(showLoading = true) {
     if (showLoading) {
@@ -263,6 +268,10 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
       const next = await getAgentSummary(application.id);
       setSummary(next);
       setRunning(next.running);
+      if (next.instruction_lines && next.instruction_lines.length > 0) {
+        setInstructionLines(next.instruction_lines);
+        setSafetyAction("interview");
+      }
     } catch (err) {
       setError(message(err, "Could not load the job agent"));
     } finally {
@@ -317,10 +326,10 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
     });
   }
 
-  async function handleResearch(confirmed = false) {
+  async function handleResearch(confirmed = false, safetyConfirmed = false) {
     setError("");
     setNotice("");
-    if (!confirmed && summary && summary.waiting_count > 0) {
+    if (!confirmed && !safetyConfirmed && summary && summary.waiting_count > 0) {
       setConfirmRerun(true);
       return;
     }
@@ -329,12 +338,20 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
       const run = await startResearch(application.id, {
         resume_id: resumeId || null,
         resume_text: needs === "resume_text" ? resumeText : null,
+        ...(safetyConfirmed ? { safety_confirmed: true } : {}),
       });
       setNeeds(null);
       setResumeText("");
+      setInstructionLines([]);
+      setSafetyAction(null);
       setRunning(run);
       await load(false);
     } catch (err) {
+      if (err instanceof AgentRequestError && err.instructionLines.length > 0) {
+        setInstructionLines(err.instructionLines);
+        setSafetyAction("research");
+        return;
+      }
       if (err instanceof AgentRequestError && err.needs) {
         setNeeds(err.needs);
       }
@@ -342,13 +359,33 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
     }
   }
 
-  async function handleNewQuestions() {
+  async function handleDraft() {
     setError("");
     setNotice("");
     try {
-      setRunning(await startInterviewPrep(application.id));
+      const run = await startDraft(application.id);
+      setRunning(run);
       await load(false);
     } catch (err) {
+      setError(message(err, "Could not start drafting"));
+    }
+  }
+
+  async function handleNewQuestions(safetyConfirmed = false) {
+    setError("");
+    setNotice("");
+    try {
+      setRunning(await startInterviewPrep(application.id, { safety_confirmed: safetyConfirmed }));
+      setUsedCopy(Boolean(summary?.applied_copy?.available));
+      setInstructionLines([]);
+      setSafetyAction(null);
+      await load(false);
+    } catch (err) {
+      if (err instanceof AgentRequestError && err.instructionLines.length > 0) {
+        setInstructionLines(err.instructionLines);
+        setSafetyAction("interview");
+        return;
+      }
       setError(message(err, "Could not get new questions"));
     }
   }
@@ -371,6 +408,10 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
     setNotice("");
     try {
       const saved = await actOnAgentItem(item.id, action);
+      if (item.kind.startsWith("fit_")) {
+        await load(false);
+        return;
+      }
       setItems((items) =>
         action === "discard"
           ? items.filter((entry) => entry.id !== item.id)
@@ -505,8 +546,15 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
 
   function itemActions(item: AgentItem, name: string, extra: { copy?: boolean; downloads?: boolean } = {}) {
     if (item.state === "check_failed") {
+      const canEditFailed = item.kind === "cover_letter" || item.kind === "referral_request";
       return (
         <div className="jobs-actions">
+          {canEditFailed ? (
+            <Button type="button" variant="secondary" onClick={() => startEdit(item)}>
+              Edit
+              <span className="visually-hidden"> {name}</span>
+            </Button>
+          ) : null}
           <Button type="button" variant="danger" onClick={() => void handleItem(item, "discard")}>
             Discard
             <span className="visually-hidden"> {name}</span>
@@ -582,7 +630,65 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
         </div>
       );
     }
-    return item.text ? <div className="agent-draft">{item.text}</div> : null;
+    const showCompare =
+      item.payload.review?.status === "finished" && (item.payload.review.changes?.length ?? 0) > 0;
+    return (
+      <>
+        {reviewBlock(item)}
+        {item.text && !showCompare ? <div className="agent-draft">{item.text}</div> : null}
+      </>
+    );
+  }
+
+  function reviewBlock(item: AgentItem) {
+    const review = item.payload.review;
+    if (!review) {
+      return null;
+    }
+    const showCompare = review.status === "finished" && (review.changes?.length ?? 0) > 0;
+    const warnings = review.new_fact_warnings ?? [];
+    return (
+      <div className="agent-review">
+        {review.status && review.message ? <StatusMessage kind="notice" message={review.message} /> : null}
+        {showCompare ? (
+          <>
+            <h6>Before</h6>
+            <div className="agent-draft">{review.first_draft}</div>
+            <h6>After</h6>
+            <div className="agent-draft">{item.text}</div>
+            <ul className="agent-list">
+              {(review.changes ?? []).map((change, index) => (
+                <li key={index}>{change.reason}</li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {(review.rejected_edits ?? []).length > 0 ? (
+          <ul className="agent-list">
+            {(review.rejected_edits ?? []).map((edit, index) => (
+              <li key={index}>
+                {edit.fact
+                  ? `A reviewer edit was not used because it adds ${edit.fact}.`
+                  : edit.note || "A reviewer edit was not used."}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {(review.copied_stretches ?? []).length > 0 ? (
+          <div>
+            <p>Still copied from the posting:</p>
+            <ul className="agent-list">
+              {(review.copied_stretches ?? []).map((stretch) => (
+                <li key={stretch}>{stretch}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {warnings.length > 0 ? (
+          <StatusMessage kind="restriction" message={`This edit adds ${warnings.join(", ")}. You can keep it.`} />
+        ) : null}
+      </div>
+    );
   }
 
   function referralCard(item: AgentItem) {
@@ -897,6 +1003,40 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
       {loading ? <StatusMessage kind="loading" message="Loading the job agent..." /> : null}
       {!status.writing ? <StatusMessage kind="notice" message={NOT_SET_UP} /> : null}
 
+      {instructionLines.length > 0 ? (
+        <div className="agent-confirm" role="alertdialog" aria-label="Instruction-like lines in this posting">
+          <h5>Instruction-like lines in this posting</h5>
+          <ul>
+            {instructionLines.map((line) => (
+              <li key={line}>
+                <blockquote className="agent-quote">{line}</blockquote>
+              </li>
+            ))}
+          </ul>
+          <div className="jobs-actions">
+            <Button
+              type="button"
+              onClick={() =>
+                void (safetyAction === "interview" ? handleNewQuestions(true) : handleResearch(true, true))
+              }
+            >
+              Continue
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setInstructionLines([]);
+                setSafetyAction(null);
+                setNotice("Stopped. The posting text was left unchanged.");
+              }}
+            >
+              Stop
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {summary && summary.suggestions.length > 0 ? (
         <div className="agent-section">
           <h5>Suggestions</h5>
@@ -909,7 +1049,11 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
           {researchRunning && running ? (
             <div className="agent-progress" role="status">
               <p>
-                {running.kind === "interview_prep" ? "Preparing practice questions…" : "Researching…"}{" "}
+                {running.kind === "interview_prep"
+                  ? "Preparing practice questions…"
+                  : running.kind === "draft"
+                    ? "Writing drafts…"
+                    : "Researching and scoring fit…"}{" "}
                 {searchesUsed(running)}
                 {running.kind === "research"
                   ? ` · ${running.actions_used ?? 0} of ${running.max_actions ?? 60} actions`
@@ -973,6 +1117,11 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
                 <Button type="button" disabled={!status.search} onClick={() => void handleResearch()}>
                   Research and drafts
                 </Button>
+                {summary.runs.some((run) => run.kind === "research" && run.state !== "running") ? (
+                  <Button type="button" onClick={() => void handleDraft()}>
+                    Continue to drafting
+                  </Button>
+                ) : null}
               </div>
               {!status.search ? <p className="hint">{SEARCH_NOT_SET_UP}</p> : null}
             </>
@@ -1071,6 +1220,96 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
               </article>
             );
           })}
+        </div>
+      ) : null}
+
+      {summary ? (
+        <div className="agent-section">
+          <h5>Fit score</h5>
+          {!summary.fit?.available ? (
+            <p>Not available</p>
+          ) : (
+            <>
+              {summary.fit.profile_note ? <p className="hint">{summary.fit.profile_note}</p> : null}
+              {(summary.fit.parts ?? []).map((part) => (
+                <article className="agent-card" key={part.id ?? part.kind}>
+                  <p>
+                    <strong>
+                      {part.kind === "fit_skills" ? "Skills" : part.kind === "fit_experience" ? "Experience" : "Career goals"}
+                    </strong>
+                    {part.score != null ? ` · ${part.score}` : ""}
+                  </p>
+                  {part.reason ? <p>{part.reason}</p> : null}
+                  {part.evidence ? <blockquote className="agent-quote">{part.evidence}</blockquote> : null}
+                  {part.unscored_reason ? <p>{part.unscored_reason}</p> : null}
+                  {part.state === "waiting" && part.id ? (
+                    <div className="jobs-actions">
+                      <Button type="button" onClick={() => void handleItem({ id: part.id, kind: part.kind } as AgentItem, "approve")}>
+                        Approve
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => void handleItem({ id: part.id, kind: part.kind } as AgentItem, "discard")}
+                      >
+                        Discard
+                      </Button>
+                    </div>
+                  ) : null}
+                </article>
+              ))}
+              {summary.fit.total_state === "waiting" ? <p>The total is waiting for approval.</p> : null}
+              {summary.fit.total_state === "final" ? (
+                <p>
+                  {summary.fit.label}: {summary.fit.total}
+                </p>
+              ) : null}
+              {summary.fit.total_state === "not_available" ? <p>Total not available.</p> : null}
+            </>
+          )}
+        </div>
+      ) : null}
+
+      {summary?.fit_checks ? (
+        <div className="agent-section">
+          <h5>Fit checks</h5>
+          {(
+            [
+              ["Location", summary.fit_checks.location],
+              ["Remote preference", summary.fit_checks.remote],
+              ["Work authorization", summary.fit_checks.authorization],
+            ] as const
+          ).map(([label, check]) => (
+            <p key={label}>
+              {label}:{" "}
+              {check.result === "conflict"
+                ? "Conflict"
+                : check.result === "no_conflict"
+                  ? "No conflict"
+                  : "Not checked"}
+              {check.result === "conflict" && check.quote ? ` — ${check.quote}` : ""}
+            </p>
+          ))}
+        </div>
+      ) : null}
+
+      {summary ? (
+        <div className="agent-section">
+          <h5>Saved copy</h5>
+          {!summary.applied_copy?.available ? (
+            <p>Not available</p>
+          ) : (
+            <>
+              <p>Applied on {summary.applied_copy.applied_on}</p>
+              <p>Posting</p>
+              <pre>{summary.applied_copy.posting_text}</pre>
+              <p>Resume</p>
+              <pre>{summary.applied_copy.resume_text?.trim() ? summary.applied_copy.resume_text : "Not available"}</pre>
+              <p>Letter</p>
+              <pre>{summary.applied_copy.letter_text?.trim() ? summary.applied_copy.letter_text : "Not available"}</pre>
+            </>
+          )}
+          {usedCopy ? <p>Used the copy saved when this job was marked Applied.</p> : null}
         </div>
       ) : null}
 

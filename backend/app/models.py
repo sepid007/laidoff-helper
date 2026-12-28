@@ -8,6 +8,10 @@ class ProfileIn(BaseModel):
     contact_information: str | None = None
     email: str | None = None
     notes: str | None = None
+    career_goals: str | None = None
+    preferred_locations: str | None = None
+    remote_preference: str | None = None
+    work_authorization: str | None = None
 
 
 class ProfileOut(ProfileIn):
@@ -483,6 +487,7 @@ class PrepareIn(BaseModel):
     link: str | None = None
     text: str | None = None
     application_id: str | None = None
+    safety_confirmed: bool = False
 
 
 class PreparedFieldOut(BaseModel):
@@ -507,6 +512,37 @@ class PrepareOut(BaseModel):
 class ResearchIn(BaseModel):
     resume_id: str | None = None
     resume_text: str | None = None
+    safety_confirmed: bool = False
+
+
+class InterviewPrepIn(BaseModel):
+    safety_confirmed: bool = False
+    use_current_files: bool = False
+
+
+class DraftReviewChangeOut(BaseModel):
+    before: str = ""
+    after: str = ""
+    reason: str = ""
+
+
+class DraftReviewRejectOut(BaseModel):
+    find: str = ""
+    replace: str = ""
+    reason: str = ""
+    issue: str = ""
+    fact: str | None = None
+    note: str | None = None
+
+
+class DraftReviewOut(BaseModel):
+    status: str
+    message: str = ""
+    first_draft: str = ""
+    rejected_edits: list[DraftReviewRejectOut] = []
+    changes: list[DraftReviewChangeOut] = []
+    copied_stretches: list[str] = []
+    new_fact_warnings: list[str] = []
 
 
 class AgentItemOut(BaseModel):
@@ -530,7 +566,7 @@ class AgentItemOut(BaseModel):
 class AgentSuggestionOut(BaseModel):
     id: str
     application_id: str
-    status_change_id: str
+    status_change_id: str | None = None
     kind: str
     proposed_on: str | None = None
     note: str | None = None
@@ -564,6 +600,13 @@ class AgentSummaryOut(BaseModel):
     suggestions: list[AgentSuggestionOut] = []
     questions: list[AgentQuestionOut] = []
     waiting_count: int = 0
+    fit: dict = {"available": False}
+    fit_checks: dict | None = None
+    applied_copy: dict = {"available": False}
+    followups: list[AgentSuggestionOut] = []
+    instruction_lines: list[str] = []
+    used_applied_copy: bool = False
+    saved_resume_missing: bool = False
 
 
 class ItemActionIn(BaseModel):

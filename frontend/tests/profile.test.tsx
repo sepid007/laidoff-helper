@@ -312,4 +312,27 @@ describe("profile", () => {
     });
     expect(container.textContent).toContain("Name is required");
   });
+
+  it("saves optional job preference fields and leaves them empty", async () => {
+    let saved: Record<string, unknown> | null = null;
+    mockFetch(async (_input, init) => {
+      if (init?.method === "PUT") {
+        saved = JSON.parse(String(init.body));
+        return jsonResponse({ ...saved, updated_at: "now" });
+      }
+      return jsonResponse({ detail: "Profile not found" }, 404);
+    });
+    const container = await render(<ProfileForm initial={null} onSaved={() => undefined} />);
+    expect(container.querySelector("#career-goals")).toBeTruthy();
+    expect(container.querySelector("#preferred-locations")).toBeTruthy();
+    expect(container.querySelector("#remote-preference")).toBeTruthy();
+    expect(container.querySelector("#work-authorization")).toBeTruthy();
+    await act(async () => {
+      setInput(container.querySelector("#name") as HTMLInputElement, "Alex Rivera");
+    });
+    await act(async () => {
+      container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(saved).toMatchObject({ career_goals: "", preferred_locations: "" });
+  });
 });

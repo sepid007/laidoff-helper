@@ -5,7 +5,19 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse, Response
 
-from backend.app import agent_tracing, agent_web, db, jobs_agent, jobs_letter, money_ai
+from backend.app import (
+    agent_text,
+    agent_tracing,
+    agent_web,
+    db,
+    jobs_agent,
+    jobs_fit,
+    jobs_followups,
+    jobs_letter,
+    jobs_review,
+    money_ai,
+    posting_safety,
+)
 from backend.app.api.events import event_out, validated_event
 from backend.app.api.people import local_time_zone
 from backend.app.models import (
@@ -15,6 +27,7 @@ from backend.app.models import (
     AgentStatusOut,
     AgentSummaryOut,
     EventIn,
+    InterviewPrepIn,
     ItemActionIn,
     PrepareIn,
     PrepareOut,
@@ -60,6 +73,8 @@ def _agent_error(exc: jobs_agent.AgentError) -> JSONResponse:
     body: dict = {"detail": exc.detail}
     if exc.needs:
         body["needs"] = exc.needs
+    if exc.instruction_lines:
+        body["instruction_lines"] = exc.instruction_lines
     return JSONResponse(status_code=exc.status, content=body)
 
 
@@ -89,7 +104,7 @@ def prepare(payload: PrepareIn):
     if not money_ai.writing_configured():
         raise HTTPException(status_code=503, detail=jobs_agent.NOT_SET_UP)
     try:
-        return jobs_agent.prepare(link or None, text or None, application)
+        return jobs_agent.prepare(link or None, text or None, application, payload.safety_confirmed)
     except jobs_agent.AgentError as exc:
         return _agent_error(exc)
 
@@ -97,14 +112,35 @@ def prepare(payload: PrepareIn):
 @router.get("/jobs/applications/{application_id}/agent", response_model=AgentSummaryOut)
 def agent_summary(application_id: str) -> dict:
     _gate()
-    _application_or_404(application_id)
+    application = _application_or_404(application_id)
+    jobs_followups.maybe_create(application)
     profile = db.get_profile()
     running = db.running_agent_run(application_id)
+    suggestions = db.list_agent_suggestions(application_id)
+    followups = jobs_followups.summary_followups(application_id)
+    seen = {row["id"] for row in suggestions}
+    suggestions = suggestions + [row for row in followups if row["id"] not in seen]
+    copy = db.get_applied_copy(application_id)
     return {
         "running": jobs_agent.run_out(running) if running else None,
         "runs": [jobs_agent.run_out(run, with_steps=False) for run in db.list_agent_runs(application_id)],
         "items": [jobs_agent.item_out(item, profile) for item in db.list_agent_items(application_id)],
-        "suggestions": db.list_agent_suggestions(application_id),
+        "suggestions": suggestions,
+        "fit": jobs_fit.fit_summary(application_id, profile),
+        "fit_checks": jobs_fit.checks_summary(application_id),
+        "applied_copy": (
+            {
+                "available": True,
+                "applied_on": copy["applied_on"],
+                "posting_text": copy["posting_text"],
+                "resume_text": copy["resume_text"],
+                "letter_text": copy["letter_text"],
+            }
+            if copy
+            else {"available": False}
+        ),
+        "followups": followups,
+        "instruction_lines": jobs_agent.interview_instruction_lines(application),
         "questions": [
             {key: question[key] for key in ("id", "application_id", "run_id", "question", "reason", "state", "answer", "asked_at", "answered_at")}
             for question in db.list_agent_questions(application_id)
@@ -143,7 +179,9 @@ def start_research(application_id: str, payload: ResearchIn):
     _gate()
     application = _application_or_404(application_id)
     try:
-        run = jobs_agent.start_research(application, payload.resume_id, payload.resume_text)
+        run = jobs_agent.start_research(
+            application, payload.resume_id, payload.resume_text, payload.safety_confirmed
+        )
     except jobs_agent.AgentError as exc:
         return _agent_error(exc)
     saved = db.get_agent_run(run["id"])
@@ -154,16 +192,46 @@ def start_research(application_id: str, payload: ResearchIn):
 @router.post(
     "/jobs/applications/{application_id}/agent/interview-prep", response_model=AgentRunOut, status_code=202
 )
-def start_interview_prep(application_id: str):
+def start_interview_prep(application_id: str, payload: InterviewPrepIn | None = None):
     _gate()
     application = _application_or_404(application_id)
+    body = payload or InterviewPrepIn()
     try:
-        run = jobs_agent.start_interview_prep(application)
+        run = jobs_agent.start_interview_prep(application, body.safety_confirmed, body.use_current_files)
     except jobs_agent.AgentError as exc:
         return _agent_error(exc)
     saved = db.get_agent_run(run["id"])
     assert saved is not None
     return jobs_agent.run_out(saved)
+
+
+@router.post("/jobs/applications/{application_id}/agent/draft", response_model=AgentRunOut, status_code=202)
+def start_draft(application_id: str):
+    _gate()
+    application = _application_or_404(application_id)
+    try:
+        run = jobs_agent.start_draft(application)
+    except jobs_agent.AgentError as exc:
+        return _agent_error(exc)
+    saved = db.get_agent_run(run["id"])
+    assert saved is not None
+    return jobs_agent.run_out(saved)
+
+
+@router.get("/jobs/applications/{application_id}/applied-copy")
+def applied_copy(application_id: str) -> dict:
+    _gate()
+    _application_or_404(application_id)
+    copy = db.get_applied_copy(application_id)
+    if copy is None:
+        return {"available": False}
+    return {
+        "available": True,
+        "applied_on": copy["applied_on"],
+        "posting_text": copy["posting_text"],
+        "resume_text": copy["resume_text"],
+        "letter_text": copy["letter_text"],
+    }
 
 
 @router.get("/jobs/agent/runs/{run_id}", response_model=AgentRunOut)
@@ -181,12 +249,44 @@ def cancel_run(run_id: str) -> dict:
     return jobs_agent.run_out(db.update_agent_run(run_id, cancel_requested=True))
 
 
+def _edited_review_payload(item: dict, text: str, profile: dict | None) -> dict:
+    application = db.get_application(item["application_id"]) or {}
+    posting = posting_safety.cleaned_copy(application.get("description") or "")
+    resume = ""
+    for run in db.list_agent_runs(item["application_id"]):
+        if run.get("resume_text"):
+            resume = run["resume_text"]
+            break
+    research = jobs_agent._approved_research(item["application_id"])
+    payload = dict(item.get("payload") or {})
+    review = dict(payload.get("review") or {})
+    previous = agent_text.fill_placeholders(item.get("text") or "", profile, item.get("person_name"))
+    review["new_fact_warnings"] = jobs_review.unsupported_facts(
+        text,
+        previous,
+        resume,
+        posting,
+        research,
+        application.get("company") or "",
+        application.get("position") or "",
+    )
+    titles = [application.get("position") or ""]
+    names = [application.get("company") or "", (profile or {}).get("name") or "", item.get("person_name") or ""]
+    review["copied_stretches"] = jobs_review.copied_stretches(text, posting, titles, names)
+    review.setdefault("rejected_edits", [])
+    review.setdefault("changes", [])
+    review.setdefault("first_draft", review.get("first_draft") or item.get("text") or "")
+    payload["review"] = review
+    return payload
+
+
 @router.patch("/jobs/agent/items/{item_id}", response_model=AgentItemOut)
 def act_on_item(item_id: str, payload: ItemActionIn) -> dict:
     _gate()
     item = _item_or_404(item_id)
     action = (payload.action or "").strip()
-    if item["state"] == "check_failed" and action != "discard":
+    failed_draft = item["state"] == "check_failed" and item["kind"] in {"cover_letter", "referral_request"}
+    if item["state"] == "check_failed" and action != "discard" and not (failed_draft and action == "edit"):
         raise HTTPException(status_code=409, detail=item["check_message"] or jobs_agent.CHECK_FAILED)
     if item["state"] not in {"waiting", "check_failed"}:
         raise HTTPException(status_code=409, detail=f"This item is already {item['state']}.")
@@ -204,7 +304,11 @@ def act_on_item(item_id: str, payload: ItemActionIn) -> dict:
         profile = db.get_profile()
         if item["kind"] == "cover_letter" and not jobs_agent.letter_fits(text, profile):
             raise HTTPException(status_code=400, detail="This letter is too long for one page.")
-        saved = db.update_agent_item(item_id, text=text, edited=True)
+        fields: dict = {"text": text, "edited": True}
+        if item["kind"] in {"cover_letter", "referral_request"}:
+            fields["state"] = "waiting"
+            fields["payload"] = _edited_review_payload(item, text, profile)
+        saved = db.update_agent_item(item_id, **fields)
     else:
         raise HTTPException(status_code=400, detail="Choose approve, edit, or discard.")
     return jobs_agent.item_out(saved, db.get_profile())
@@ -251,14 +355,21 @@ def cover_letter_docx(item_id: str) -> Response:
 def act_on_suggestion(suggestion_id: str, payload: SuggestionActionIn) -> dict:
     _gate()
     suggestion = db.get_agent_suggestion(suggestion_id)
-    if suggestion is None:
+    followup = None if suggestion else db.get_followup_suggestion(suggestion_id)
+    if suggestion is None and followup is None:
         raise HTTPException(status_code=404, detail="Suggestion not found")
+    if followup is not None:
+        suggestion = {**followup, "kind": "follow_up", "status_change_id": None, "note": None}
     if suggestion["state"] != "waiting":
         raise HTTPException(status_code=409, detail=f"This suggestion is already {suggestion['state']}.")
     action = (payload.action or "").strip()
     stamp = db.utc_now()
     if action == "dismiss":
-        saved = db.update_agent_suggestion(suggestion_id, state="dismissed", decided_at=stamp)
+        if followup is not None:
+            saved = db.update_followup_suggestion(suggestion_id, state="dismissed", decided_at=stamp)
+            saved = {**saved, "kind": "follow_up", "status_change_id": None, "note": None}
+        else:
+            saved = db.update_agent_suggestion(suggestion_id, state="dismissed", decided_at=stamp)
         return {"suggestion": saved, "event": None}
     if action != "approve":
         raise HTTPException(status_code=400, detail="Choose approve or dismiss.")
@@ -297,7 +408,13 @@ def act_on_suggestion(suggestion_id: str, payload: SuggestionActionIn) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     event = db.get_event(event["id"])
     assert event is not None
-    saved = db.update_agent_suggestion(
-        suggestion_id, state="approved", event_id=event["id"], proposed_on=chosen, decided_at=stamp
-    )
+    if followup is not None:
+        saved = db.update_followup_suggestion(
+            suggestion_id, state="approved", event_id=event["id"], proposed_on=chosen, decided_at=stamp
+        )
+        saved = {**saved, "kind": "follow_up", "status_change_id": None, "note": None}
+    else:
+        saved = db.update_agent_suggestion(
+            suggestion_id, state="approved", event_id=event["id"], proposed_on=chosen, decided_at=stamp
+        )
     return {"suggestion": saved, "event": event_out(event)}

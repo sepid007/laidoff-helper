@@ -246,6 +246,8 @@ def search_my_people(ctx: AgentContext, query: str, reason: str = "") -> str:
 
 
 def read_job_posting(ctx: AgentContext, reason: str = "") -> str:
+    from backend.app import posting_safety
+
     app = ctx.application
     return "\n".join(
         [
@@ -254,7 +256,7 @@ def read_job_posting(ctx: AgentContext, reason: str = "") -> str:
             f"Address: {app.get('company_address') or ''}",
             f"Type of work: {app.get('type_of_work') or ''}",
             f"Link: {app.get('link') or ''}",
-            app.get("description") or "",
+            posting_safety.cleaned_copy(app.get("description") or ""),
         ]
     )
 

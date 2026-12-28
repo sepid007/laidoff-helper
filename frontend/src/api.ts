@@ -5,6 +5,10 @@ export type Profile = {
   contact_information?: string | null;
   notes?: string | null;
   email?: string | null;
+  career_goals?: string | null;
+  preferred_locations?: string | null;
+  remote_preference?: string | null;
+  work_authorization?: string | null;
   updated_at?: string;
 };
 
@@ -928,7 +932,7 @@ export type AgentStep = {
 export type AgentRun = {
   id: string;
   application_id?: string | null;
-  kind: "prepare" | "research" | "interview_prep";
+  kind: "prepare" | "research" | "interview_prep" | "draft";
   state: AgentRunState;
   input_link?: string | null;
   resume_id?: string | null;
@@ -1020,6 +1024,30 @@ export type PracticeQuestion = {
   resume_quote?: string | null;
 };
 
+export type DraftReviewChange = {
+  before: string;
+  after: string;
+  reason: string;
+};
+
+export type DraftReviewReject = {
+  find?: string;
+  replace?: string;
+  reason?: string;
+  fact?: string;
+  note?: string;
+};
+
+export type DraftReview = {
+  status?: "finished" | "nothing_to_change" | "not_reviewed" | "revision_failed";
+  message?: string;
+  first_draft?: string;
+  rejected_edits?: DraftReviewReject[];
+  changes?: DraftReviewChange[];
+  copied_stretches?: string[];
+  new_fact_warnings?: string[];
+};
+
 export type AgentItemPayload = {
   matches?: ResumeQuote[];
   gaps?: ResumeQuote[];
@@ -1033,6 +1061,7 @@ export type AgentItemPayload = {
   not_found?: boolean;
   made_by?: "agent" | "standard";
   incomplete_reason?: string;
+  review?: DraftReview;
 };
 
 export type AgentItem = {
@@ -1047,7 +1076,10 @@ export type AgentItem = {
     | "interview_reports"
     | "recruiter"
     | "people_known"
-    | "practice_questions";
+    | "practice_questions"
+    | "fit_skills"
+    | "fit_experience"
+    | "fit_goals";
   state: "waiting" | "approved" | "check_failed" | "discarded";
   payload: AgentItemPayload;
   text?: string | null;
@@ -1064,7 +1096,7 @@ export type AgentItem = {
 export type AgentSuggestion = {
   id: string;
   application_id: string;
-  status_change_id: string;
+  status_change_id?: string | null;
   kind: "follow_up" | "interview_event";
   proposed_on?: string | null;
   note?: string | null;
@@ -1080,6 +1112,37 @@ export type AgentSummary = {
   suggestions: AgentSuggestion[];
   questions?: AgentQuestion[];
   waiting_count: number;
+  fit?: {
+    available: boolean;
+    label?: string;
+    partial?: boolean;
+    total?: number | null;
+    total_state?: "waiting" | "final" | "not_available";
+    profile_note?: string | null;
+    parts?: Array<{
+      id?: string;
+      kind: string;
+      state: string;
+      score?: number | null;
+      reason?: string | null;
+      evidence?: string | null;
+      unscored_reason?: string | null;
+    }>;
+  };
+  fit_checks?: {
+    location: { result: string; quote: string };
+    remote: { result: string; quote: string };
+    authorization: { result: string; quote: string };
+  } | null;
+  applied_copy?: {
+    available: boolean;
+    applied_on?: string;
+    posting_text?: string;
+    resume_text?: string;
+    letter_text?: string;
+  };
+  followups?: AgentSuggestion[];
+  instruction_lines?: string[];
 };
 
 export type SuggestionAction = {
@@ -1093,11 +1156,13 @@ export type SuggestionAction = {
 export class AgentRequestError extends Error {
   status: number;
   needs: string | null;
+  instructionLines: string[];
 
-  constructor(message: string, status: number, needs: string | null) {
+  constructor(message: string, status: number, needs: string | null, instructionLines: string[] = []) {
     super(message);
     this.status = status;
     this.needs = needs;
+    this.instructionLines = instructionLines;
   }
 }
 
@@ -1106,6 +1171,7 @@ async function agentJson<T>(input: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     let detail = "Something went wrong. Please try again.";
     let needs: string | null = null;
+    let instructionLines: string[] = [];
     try {
       const body = await response.json();
       if (typeof body.detail === "string") {
@@ -1114,10 +1180,13 @@ async function agentJson<T>(input: string, init?: RequestInit): Promise<T> {
       if (typeof body.needs === "string") {
         needs = body.needs;
       }
+      if (Array.isArray(body.instruction_lines)) {
+        instructionLines = body.instruction_lines.filter((line: unknown) => typeof line === "string");
+      }
     } catch {
       // Keep the generic message.
     }
-    throw new AgentRequestError(detail, response.status, needs);
+    throw new AgentRequestError(detail, response.status, needs, instructionLines);
   }
   return response.json();
 }
@@ -1127,7 +1196,7 @@ export function getAgentStatus(): Promise<AgentStatus> {
 }
 
 export function prepareApplication(
-  input: { link?: string; text?: string; application_id?: string },
+  input: { link?: string; text?: string; application_id?: string; safety_confirmed?: boolean },
   signal?: AbortSignal,
 ): Promise<PrepareResult> {
   return agentJson("/api/jobs/agent/prepare", { ...jsonBody("POST", input), signal });
@@ -1139,13 +1208,20 @@ export function getAgentSummary(applicationId: string): Promise<AgentSummary> {
 
 export function startResearch(
   applicationId: string,
-  input: { resume_id?: string | null; resume_text?: string | null },
+  input: { resume_id?: string | null; resume_text?: string | null; safety_confirmed?: boolean },
 ): Promise<AgentRun> {
   return agentJson(`/api/jobs/applications/${applicationId}/agent/research`, jsonBody("POST", input));
 }
 
-export function startInterviewPrep(applicationId: string): Promise<AgentRun> {
-  return agentJson(`/api/jobs/applications/${applicationId}/agent/interview-prep`, { method: "POST" });
+export function startDraft(applicationId: string): Promise<AgentRun> {
+  return agentJson(`/api/jobs/applications/${applicationId}/agent/draft`, { method: "POST" });
+}
+
+export function startInterviewPrep(
+  applicationId: string,
+  input: { safety_confirmed?: boolean; use_current_files?: boolean } = {},
+): Promise<AgentRun> {
+  return agentJson(`/api/jobs/applications/${applicationId}/agent/interview-prep`, jsonBody("POST", input));
 }
 
 export function getAgentRun(runId: string): Promise<AgentRun> {
