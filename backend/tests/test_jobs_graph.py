@@ -66,6 +66,30 @@ def actions(run: dict) -> list[dict]:
     return [step for step in run["steps"] if step.get("action")]
 
 
+def test_blocked_search_is_not_sent_and_log_is_redacted(agent: TestClient, web: FakeWeb) -> None:
+    use(
+        [
+            call("search_web", query="Built 14 SQL dashboards used", kind="web"),
+            call("search_web", query="Alex Rivera Northwind", kind="web"),
+            call("search_web", query="Northwind company overview", kind="web"),
+            finish(),
+        ]
+    )
+    saved = ready_app(agent)
+    run = run_of(agent, research(agent, saved["id"])["id"])
+    searched = [query for query, _kind in web.searches]
+    assert "Built 14 SQL dashboards used" not in searched
+    assert "Alex Rivera Northwind" not in searched
+    assert "Northwind company overview" in searched
+    blocked = [step for step in actions(run) if step["action"] == "search_web" and step["outcome"] == "refused"]
+    assert len(blocked) == 2
+    logged = " ".join(step["input"] or "" for step in blocked)
+    assert "[removed]" in logged
+    assert "Alex Rivera" not in logged
+    assert "Built 14 SQL dashboards used" not in logged
+    assert any("personal details" in (step["detail"] or "") for step in blocked)
+
+
 def test_scripted_calls_run_in_order_and_drafts_follow(agent: TestClient, web: FakeWeb) -> None:
     model = use(
         [

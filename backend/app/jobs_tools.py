@@ -9,7 +9,7 @@ from urllib.parse import urldefrag
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
-from backend.app import agent_text, db, jobs_agent
+from backend.app import agent_text, db, jobs_agent, search_guard
 
 TOPICS = (
     "what_it_does",
@@ -164,7 +164,8 @@ def _allowed_link(ctx: AgentContext, url: str) -> bool:
 def search_web(ctx: AgentContext, query: str, kind: str = "web", reason: str = "") -> str:
     if kind not in {"web", "news"}:
         raise ToolRefused("kind must be web or news.")
-    if _contains_private(query, ctx.profile):
+    blocked, _redacted = search_guard.inspect_query(query, ctx.profile, ctx.resume, ctx.application)
+    if blocked or _contains_private(query, ctx.profile):
         raise ToolRefused("The search words include personal details.")
     try:
         results = ctx.runner.search(query, kind, "agent")
@@ -400,6 +401,9 @@ def _wrap(ctx: AgentContext, name: str, fn: Callable, describe: Callable) -> Cal
         reason = str(kwargs.get("reason") or "")
         ctx.actions += 1
         ctx.runner.actions = ctx.actions
+        ctx.runner.profile = ctx.profile
+        ctx.runner.resume = ctx.resume
+        ctx.runner.application = ctx.application
         try:
             result = fn(ctx, **kwargs)
         except ToolRefused as exc:
@@ -409,7 +413,12 @@ def _wrap(ctx: AgentContext, name: str, fn: Callable, describe: Callable) -> Cal
             else:
                 ctx.refused_streak = 0
             label = "Rejected" if outcome == "rejected" else "Refused"
-            ctx.runner.log_action(name, describe(kwargs), reason, outcome, f"{label}: {exc}")
+            logged = describe(kwargs)
+            if name == "search_web":
+                query = str(kwargs.get("query") or "")
+                _blocked, redacted = search_guard.inspect_query(query, ctx.profile, ctx.resume, ctx.application)
+                logged = f"{redacted} ({kwargs.get('kind')})"
+            ctx.runner.log_action(name, logged, reason, outcome, f"{label}: {exc}")
             return f"REFUSED: {exc}"
         ctx.refused_streak = 0
         ctx.runner.log_action(name, describe(kwargs), reason, "ran", _summary(name, result))

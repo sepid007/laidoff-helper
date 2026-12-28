@@ -111,6 +111,8 @@ function stepPrefix(step: AgentStep) {
   switch (step.kind) {
     case "search":
       return `Searched: ${step.detail}`;
+    case "search_blocked":
+      return `Blocked search: ${step.detail}`;
     case "page_read":
       return "Read page: ";
     case "page_skipped":

@@ -8,7 +8,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
 
-from backend.app import agent_text, agent_web, db, jobs_letter, jobs_review, money_ai, posting_safety
+from backend.app import agent_text, agent_web, db, jobs_letter, jobs_review, money_ai, posting_safety, search_guard
 from backend.app.money_text import extract_text
 
 MAX_SEARCHES = 15
@@ -236,6 +236,9 @@ class Runner:
         self.last_skip: str | None = None
         self.search_cache: dict[tuple[str, str], list] = {}
         self.incomplete: list[str] = []
+        self.profile: dict = {}
+        self.resume = ""
+        self.application: dict = {}
 
     def left(self) -> float:
         return RUN_SECONDS - (now() - self.started).total_seconds()
@@ -284,6 +287,12 @@ class Runner:
 
     def search(self, query: str, kind: str, section: str) -> list[agent_web.SearchResult]:
         self.checkpoint()
+        blocked, redacted = search_guard.inspect_query(query, self.profile, self.resume, self.application)
+        if blocked:
+            if self.agent_mode:
+                raise ToolLimit("The search words include personal details.")
+            self.log("search_blocked", f"Blocked query: {redacted}", section)
+            return []
         cache_key = (" ".join(query.split()).casefold(), kind)
         if self.agent_mode and cache_key in self.search_cache:
             return list(self.search_cache[cache_key])
@@ -619,6 +628,9 @@ class Context:
         self.resume = resume
         self.profile = profile or {}
         self.run = run
+        self.runner.profile = self.profile
+        self.runner.resume = resume
+        self.runner.application = application
         posting = posting_safety.cleaned_copy(application.get("description") or "")
         self.job = (
             f"Company: {self.company}\nPosition: {self.position}\n\n"
