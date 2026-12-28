@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 
 from backend.app.api import checklist, events, files, jobs, jobs_agent, journals, money, people, profile
+from backend.app.bind import require_loopback_bind
 from backend.app.db import fail_running_agent_runs, init_db
 from backend.app.jobs_agent import INTERRUPTED
 from backend.app.envfile import load_env_file
@@ -22,6 +23,7 @@ async def reminder_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    require_loopback_bind()
     load_env_file()
     init_db()
     fail_running_agent_runs(INTERRUPTED)
@@ -75,4 +77,5 @@ def root() -> str:
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("backend.app.main:app", host="127.0.0.1", port=8000)
+    host = require_loopback_bind(["--host", "127.0.0.1"])
+    uvicorn.run("backend.app.main:app", host=host, port=8000)
