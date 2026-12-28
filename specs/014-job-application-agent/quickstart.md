@@ -8,13 +8,13 @@
 - A person in People whose company matches a test company
 - In the local `.env`, which is never committed:
   - `OPENAI_API_KEY` for the writing service (already used by Money)
-  - `BRAVE_SEARCH_API_KEY` for web search. Create one in the Brave Search API dashboard. The free monthly credit covers about 66 full runs.
+  - `TAVILY_API_KEY` for web search. Create one in the Tavily dashboard. Jobs research uses basic search, which costs 1 credit.
 
 No new package is needed. `python-docx` and `pypdf` are already installed.
 
 ## Run
 
-Add `BRAVE_SEARCH_API_KEY=` to `.env.example`, set the real key in `.env`, and restart the backend so the new tables and routes load.
+Add `TAVILY_API_KEY=` to `.env.example`, set the real key in `.env`, and restart the backend so the new tables and routes load. Automated tests use fake search results and do not spend Tavily credits.
 
 ## Validate
 
@@ -34,7 +34,7 @@ Add `BRAVE_SEARCH_API_KEY=` to `.env.example`, set the real key in `.env`, and r
 8. Start a run and cancel it. Confirm it stops, keeps its log, and approves nothing.
 9. Change the status to Applied with a date 10 days ago. Confirm the follow-up suggests today and says why. Approve and confirm a Calendar reminder at 9:00. Change another application to Applied, dismiss the suggestion, and confirm no reminder and no repeat suggestion.
 10. Change the status to Interview. Confirm practice questions appear with what each is based on. Try to add the event without an interviewer and confirm it is blocked. Fill every field and confirm the Calendar Interview event appears with a 1 hour reminder.
-11. Remove `BRAVE_SEARCH_API_KEY` and restart. Confirm Research and drafts says web search is not set up, and Prepare still works. Remove `OPENAI_API_KEY` too and confirm the agent says it is not set up and adding applications by hand still works.
+11. Remove `TAVILY_API_KEY` and restart. Confirm Research and drafts says "Web research is unavailable", and that Prepare, the fit score, and drafting still work. Remove `OPENAI_API_KEY` too and confirm the agent says it is not set up and adding applications by hand still works.
 12. Check the agent at 375px and 1440px, and confirm loading, empty, and error states.
 
 ## Automated tests

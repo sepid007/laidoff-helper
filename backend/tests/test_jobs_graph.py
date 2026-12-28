@@ -450,7 +450,8 @@ def test_fallback_retry_and_limits_do_not_fallback(agent: TestClient, web: FakeW
             finish(),
         ]
     )
-    saved = ready_app(agent)
+    saved = add_app(agent, company="Contoso", position="Analyst fallback")
+    upload_resume(agent)
     run = run_of(agent, research(agent, saved["id"])["id"])
     assert run["research_mode"] == "standard"
     assert run["agent_failure"]
@@ -458,13 +459,13 @@ def test_fallback_retry_and_limits_do_not_fallback(agent: TestClient, web: FakeW
     assert run["searches_used"] <= 15
 
     use([finish("Still the agent.")], errors={0: RuntimeError("once")})
-    saved = ready_app(agent)
+    saved = add_app(agent, company="Fabrikam", position="Analyst retry")
     run = run_of(agent, research(agent, saved["id"])["id"])
     assert run["research_mode"] == "agent"
     assert any(step["kind"] == "retry" for step in run["steps"])
 
     use([finish()], errors={0: RuntimeError("one"), 1: RuntimeError("two")})
-    saved = ready_app(agent)
+    saved = add_app(agent, company="Adventure Works", position="Analyst twice")
     run = run_of(agent, research(agent, saved["id"])["id"])
     assert run["research_mode"] == "standard"
     assert run["agent_failure"] == "The writing service failed twice"

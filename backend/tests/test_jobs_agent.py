@@ -380,12 +380,30 @@ def outgoing_text(writer: FakeWriter) -> str:
 
 def test_status_reports_configuration_without_values(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     client.put("/api/profile", json=PROFILE)
-    assert client.get("/api/jobs/agent/status").json() == {"writing": False, "search": False, "tracing": False}
+    assert client.get("/api/jobs/agent/status").json() == {
+        "writing": False,
+        "search": False,
+        "tracing": False,
+        "search_provider": "tavily",
+        "search_providers": ["tavily"],
+    }
     monkeypatch.setenv("OPENAI_API_KEY", "secret-writing-key")
-    monkeypatch.setenv("BRAVE_SEARCH_API_KEY", "secret-search-key")
+    monkeypatch.setenv("TAVILY_API_KEY", "secret-search-key")
     response = client.get("/api/jobs/agent/status")
-    assert response.json() == {"writing": True, "search": True, "tracing": False}
+    assert response.json() == {
+        "writing": True,
+        "search": True,
+        "tracing": False,
+        "search_provider": "tavily",
+        "search_providers": ["tavily"],
+    }
     assert "secret" not in response.text
+    saved = client.put("/api/jobs/agent/search-provider", json={"provider": "tavily"})
+    assert saved.status_code == 200
+    assert saved.json()["search_provider"] == "tavily"
+    assert "secret" not in saved.text
+    refused = client.put("/api/jobs/agent/search-provider", json={"provider": "brave"})
+    assert refused.status_code == 400
 
 
 def test_agent_requires_profile(client: TestClient) -> None:
@@ -1263,13 +1281,132 @@ def test_question_route_answer_skip_and_errors(agent: TestClient) -> None:
         jobs_graph.set_chat_model(None)
 
 
-def test_research_needs_both_services(client: TestClient, writer: FakeWriter) -> None:
+def test_research_continues_when_web_research_is_unavailable(
+    client: TestClient, writer: FakeWriter, clock: Clock
+) -> None:
     client.put("/api/profile", json=PROFILE)
     upload_resume(client)
     saved = add_app(client)
-    response = client.post(f"/api/jobs/applications/{saved['id']}/agent/research", json={})
-    assert response.status_code == 503
-    assert "Web search" in response.json()["detail"]
+    prepared = client.post("/api/jobs/agent/prepare", json={"text": JOB_TEXT})
+    assert prepared.status_code == 200
+    run = research(client, saved["id"])
+    data = run_of(client, run["id"])
+    assert data["state"] == "finished"
+    assert any(step["detail"] == "Web research is unavailable" for step in data["steps"])
+    assert "secret" not in json.dumps(data)
+    summary_data = summary(client, saved["id"])
+    assert summary_data["fit"]["available"] is True
+    drafted = draft(client, saved["id"])
+    assert run_of(client, drafted["id"])["state"] == "finished"
+
+
+def test_private_search_is_blocked_before_tavily(
+    agent: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.app import search_provider
+
+    agent_web.set_searcher(None)
+    monkeypatch.setenv("TAVILY_API_KEY", "secret-search-key")
+    calls: list[dict] = []
+
+    def fake_post(url: str, payload: dict, timeout: float, headers: dict) -> tuple[int, bytes]:
+        calls.append(payload)
+        return 200, b'{"results":[],"usage":{"credits":1}}'
+
+    monkeypatch.setattr(search_provider, "_post_json", fake_post)
+    saved = ready_app(agent)
+    run = db.create_agent_run(
+        {
+            "kind": "research",
+            "application_id": saved["id"],
+            "resume_id": None,
+            "resume_name": "resume.txt",
+            "resume_text": None,
+            "started_at": "2026-12-25T17:00:00+00:00",
+        }
+    )
+    runner = jobs_agent.Runner(run, time_limited=False)
+    runner.profile = PROFILE
+    runner.resume = RESUME
+    runner.application = saved
+    assert runner.search("Alex Rivera Northwind", "web", "what_it_does") == []
+    assert calls == []
+    steps = db.list_agent_steps(run["id"])
+    assert any(step["kind"] == "search_blocked" for step in steps)
+    assert "secret-search-key" not in json.dumps(steps)
+    db.update_agent_run(run["id"], state="cancelled", ended_at="2026-12-25T17:00:01+00:00")
+
+
+def test_run_log_shows_credits_and_cache(
+    agent: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.app import search_provider
+
+    agent_web.set_searcher(None)
+    monkeypatch.setenv("TAVILY_API_KEY", "secret-search-key")
+    calls = {"count": 0}
+
+    def fake_post(url: str, payload: dict, timeout: float, headers: dict) -> tuple[int, bytes]:
+        calls["count"] += 1
+        assert payload["search_depth"] == "basic"
+        assert "secret-search-key" not in json.dumps(payload)
+        return 200, json.dumps(
+            {
+                "results": [
+                    {
+                        "title": "About Northwind",
+                        "url": "https://northwind.example.com/about",
+                        "content": "Northwind makes maps",
+                    }
+                ],
+                "usage": {"credits": 1},
+            }
+        ).encode()
+
+    monkeypatch.setattr(search_provider, "_post_json", fake_post)
+    saved = ready_app(agent)
+    run = db.create_agent_run(
+        {
+            "kind": "research",
+            "application_id": saved["id"],
+            "resume_id": None,
+            "resume_name": "resume.txt",
+            "resume_text": None,
+            "started_at": "2026-12-25T17:00:00+00:00",
+        }
+    )
+    runner = jobs_agent.Runner(run, time_limited=False)
+    runner.profile = PROFILE
+    runner.resume = RESUME
+    runner.application = saved
+    first = runner.search("Northwind company overview", "web", "what_it_does")
+    second = runner.search("Northwind company overview", "web", "what_it_does")
+    assert first[0].url == "https://northwind.example.com/about"
+    assert second[0].url == first[0].url
+    assert calls["count"] == 1
+    details = [step["detail"] for step in db.list_agent_steps(run["id"])]
+    assert "Used 1 credit." in details
+    assert "Used 0 credits. Results came from the local cache." in details
+    assert "secret-search-key" not in json.dumps(details)
+    db.update_agent_run(run["id"], state="cancelled", ended_at="2026-12-25T17:00:01+00:00")
+
+
+def test_used_credits_do_not_fail_the_run(agent: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.app import search_provider
+
+    agent_web.set_searcher(None)
+    monkeypatch.setenv("TAVILY_API_KEY", "secret-search-key")
+
+    def exhausted(url: str, payload: dict, timeout: float, headers: dict) -> tuple[int, bytes]:
+        return 432, b"{}"
+
+    monkeypatch.setattr(search_provider, "_post_json", exhausted)
+    saved = ready_app(agent)
+    run = research(agent, saved["id"])
+    data = run_of(agent, run["id"])
+    assert data["state"] == "finished"
+    assert any(step["detail"] == "Web research is unavailable" for step in data["steps"])
+    assert summary(agent, saved["id"])["fit"]["available"] is True
 
 
 def test_research_stops_before_drafts_and_draft_waits_for_the_run(agent: TestClient, writer: FakeWriter) -> None:

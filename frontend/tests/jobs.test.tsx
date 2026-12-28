@@ -512,6 +512,8 @@ describe("jobs resumes", () => {
     expect(rows[0].querySelector('td[data-label="Main"]')?.textContent).toBe("");
     const download = container.querySelector('a[href="/api/jobs/resumes/r1"]');
     expect(download?.textContent).toBe("Download resume-v1.pdf");
+    expect(download?.className).toContain("button");
+    expect(download?.className).toContain("secondary");
     expect(button(container, "Make main resume-v2.pdf")).toBeUndefined();
     await click(button(container, "Make main resume-v1.pdf"));
     expect(calls.some((call) => call.method === "POST" && call.url === "/api/jobs/resumes/r1/main")).toBe(true);

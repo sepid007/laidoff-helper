@@ -8,10 +8,9 @@ import StatusMessage from "./shared/StatusMessage";
 type Props = {
   initial: Profile | null;
   onSaved: (profile: Profile) => void;
-  onHide?: () => void;
 };
 
-export default function ProfileForm({ initial, onSaved, onHide }: Props) {
+export default function ProfileForm({ initial, onSaved }: Props) {
   const [name, setName] = useState(initial?.name ?? "");
   const [lastEmployer, setLastEmployer] = useState(initial?.last_employer ?? "");
   const [lastDay, setLastDay] = useState(initial?.last_day_of_work ?? "");
@@ -76,13 +75,6 @@ export default function ProfileForm({ initial, onSaved, onHide }: Props) {
       <PageHeader
         title="Profile"
         description="Save your name first. Other details are optional."
-        actions={
-          onHide ? (
-            <Button type="button" variant="secondary" onClick={onHide}>
-              Hide profile
-            </Button>
-          ) : null
-        }
       />
       <form className="profile-form" onSubmit={handleSubmit}>
         <Field id="name" label="Name">

@@ -446,6 +446,12 @@ class AgentStatusOut(BaseModel):
     writing: bool
     search: bool
     tracing: bool = False
+    search_provider: str = "tavily"
+    search_providers: list[str] = ["tavily"]
+
+
+class SearchProviderIn(BaseModel):
+    provider: str
 
 
 class AgentStepOut(BaseModel):

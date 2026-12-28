@@ -924,7 +924,13 @@ export function saveCertification(enabled: boolean, firstOn?: string): Promise<C
   return jobsJson("/api/jobs/certification", jsonBody("PUT", { enabled, first_on: firstOn ?? null }));
 }
 
-export type AgentStatus = { writing: boolean; search: boolean; tracing?: boolean };
+export type AgentStatus = {
+  writing: boolean;
+  search: boolean;
+  tracing?: boolean;
+  search_provider?: string;
+  search_providers?: string[];
+};
 
 export type AgentRunState = "running" | "finished" | "search_limit" | "time_limit" | "cancelled" | "failed";
 
@@ -1074,6 +1080,10 @@ export type AgentItemPayload = {
   made_by?: "agent" | "standard";
   incomplete_reason?: string;
   review?: DraftReview;
+  reused_from_application_id?: string;
+  reused_from_company?: string;
+  reused_from_position?: string;
+  reused_finished_on?: string;
 };
 
 export type AgentItem = {
@@ -1205,6 +1215,14 @@ async function agentJson<T>(input: string, init?: RequestInit): Promise<T> {
 
 export function getAgentStatus(): Promise<AgentStatus> {
   return agentJson("/api/jobs/agent/status");
+}
+
+export function saveSearchProvider(provider: string): Promise<{
+  search_provider: string;
+  search: boolean;
+  search_providers: string[];
+}> {
+  return agentJson("/api/jobs/agent/search-provider", jsonBody("PUT", { provider }));
 }
 
 export function prepareApplication(

@@ -161,9 +161,29 @@ def _allowed_link(ctx: AgentContext, url: str) -> bool:
     return bool(own) and _canon(own) == key
 
 
+def _covered_query(ctx: AgentContext, query: str) -> str | None:
+    from backend.app import jobs_cash_in
+
+    covered = jobs_cash_in.covered_topics(ctx.application["id"])
+    company = ctx.company
+    planned = {
+        "what_it_does": f"{company} company overview",
+        "size": f"{company} number of employees",
+        "recent_news": company,
+        "layoffs": f"{company} layoffs",
+    }
+    needle = " ".join(query.split()).casefold()
+    for topic, planned_query in planned.items():
+        if topic in covered and needle == planned_query.casefold():
+            return topic
+    return None
+
+
 def search_web(ctx: AgentContext, query: str, kind: str = "web", reason: str = "") -> str:
     if kind not in {"web", "news"}:
         raise ToolRefused("kind must be web or news.")
+    if _covered_query(ctx, query):
+        raise ToolRefused("That company topic was already researched.")
     blocked, _redacted = search_guard.inspect_query(query, ctx.profile, ctx.resume, ctx.application)
     if blocked or _contains_private(query, ctx.profile):
         raise ToolRefused("The search words include personal details.")
@@ -220,6 +240,10 @@ def open_page(ctx: AgentContext, url: str, reason: str = "") -> str:
 
 
 def search_my_people(ctx: AgentContext, query: str, reason: str = "") -> str:
+    from backend.app import jobs_cash_in
+
+    if "people_known" in jobs_cash_in.covered_topics(ctx.application["id"]):
+        raise ToolRefused("People you know was already researched.")
     needle = query.casefold().strip()
     found = []
     for person in db.list_people():
@@ -283,6 +307,11 @@ def record_finding(
 ) -> str:
     if topic not in TOPICS:
         _reject("That topic is not allowed.")
+    from backend.app import jobs_cash_in
+
+    covered = jobs_cash_in.covered_topics(ctx.application["id"])
+    if topic in covered or (topic == "person_you_know" and "people_known" in covered):
+        _reject("That topic was already researched.")
     if sum(1 for item in ctx.findings if item["topic"] == topic) >= MAX_FINDINGS:
         _reject("This topic already has 10 findings.")
     if any(

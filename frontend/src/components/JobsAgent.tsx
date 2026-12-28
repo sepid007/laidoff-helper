@@ -17,6 +17,7 @@ import {
   coverLetterUrl,
   getAgentRun,
   getAgentSummary,
+  saveSearchProvider,
   startDraft,
   startInterviewPrep,
   startResearch,
@@ -26,7 +27,7 @@ import Field from "./shared/Field";
 import StatusMessage from "./shared/StatusMessage";
 
 export const NOT_SET_UP = "The job agent is not set up. You can still add and edit applications by hand.";
-const SEARCH_NOT_SET_UP = "Web search is not set up.";
+const RESEARCH_UNAVAILABLE = "Web research is unavailable";
 const POLL_MS = 2000;
 
 const ACTION_LABELS: Record<string, string> = {
@@ -261,6 +262,9 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
   const [instructionLines, setInstructionLines] = useState<string[]>([]);
   const [safetyAction, setSafetyAction] = useState<"research" | "interview" | null>(null);
   const [usedCopy, setUsedCopy] = useState(false);
+  const [searchProvider, setSearchProvider] = useState(status.search_provider ?? "tavily");
+  const [searchReady, setSearchReady] = useState(status.search);
+  const providerChoices = status.search_providers?.length ? status.search_providers : ["tavily"];
 
   async function load(showLoading = true) {
     if (showLoading) {
@@ -326,6 +330,17 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
       const items = update(current.items);
       return { ...current, items, waiting_count: waitingCount(items) };
     });
+  }
+
+  async function handleSearchProvider(next: string) {
+    setError("");
+    try {
+      const saved = await saveSearchProvider(next);
+      setSearchProvider(saved.search_provider);
+      setSearchReady(saved.search);
+    } catch (err) {
+      setError(message(err, "Could not save the search provider"));
+    }
   }
 
   async function handleResearch(confirmed = false, safetyConfirmed = false) {
@@ -533,6 +548,20 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
   const lastRun = runs.find((run) => run.kind !== "prepare");
   const stopped = running ? null : stoppedMessage(lastRun);
   const researchRunning = running?.state === "running";
+
+  function reusedLine(item: AgentItem) {
+    const company = item.payload.reused_from_company;
+    const position = item.payload.reused_from_position;
+    const finished = item.payload.reused_finished_on;
+    if (!company || !position || !finished) {
+      return null;
+    }
+    return (
+      <p className="hint agent-reused">
+        Reused from {company}, {position}. Researched {finished}.
+      </p>
+    );
+  }
 
   function stateLabel(item: AgentItem) {
     if (item.state === "check_failed") {
@@ -775,6 +804,7 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
       <article className="agent-card" key={item.id}>
         <h6>{label}</h6>
         {stateLabel(item)}
+        {reusedLine(item)}
         {item.payload.incomplete_reason ? <p>Incomplete: {item.payload.incomplete_reason}</p> : null}
         {facts.length === 0 ? (
           <p>Not found</p>
@@ -1115,8 +1145,21 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
                   />
                 </Field>
               ) : null}
+              <Field id="agent-search-provider" label="Search provider">
+                <select
+                  id="agent-search-provider"
+                  value={searchProvider}
+                  onChange={(event) => void handleSearchProvider(event.target.value)}
+                >
+                  {providerChoices.map((name) => (
+                    <option key={name} value={name}>
+                      {name === "tavily" ? "Tavily" : name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
               <div className="jobs-actions">
-                <Button type="button" disabled={!status.search} onClick={() => void handleResearch()}>
+                <Button type="button" onClick={() => void handleResearch()}>
                   Research and drafts
                 </Button>
                 {summary.runs.some((run) => run.kind === "research" && run.state !== "running") ? (
@@ -1125,7 +1168,7 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
                   </Button>
                 ) : null}
               </div>
-              {!status.search ? <p className="hint">{SEARCH_NOT_SET_UP}</p> : null}
+              {!searchReady ? <p className="hint">{RESEARCH_UNAVAILABLE}</p> : null}
             </>
           )}
         </div>
@@ -1199,6 +1242,7 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
             return (
               <article className="agent-card" key={item.id}>
                 {stateLabel(item)}
+                {reusedLine(item)}
                 {people.length === 0 ? (
                   <p>Not found.</p>
                 ) : (

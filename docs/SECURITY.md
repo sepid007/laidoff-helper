@@ -9,7 +9,9 @@ LaidOff Helper is a local app. It keeps resumes, job records, and other private 
 - OpenAI requests set `store` to false.
 - Langfuse tracing stays off for any run that uses a resume.
 - Resume uploads are limited to readable file types, checked by signature and size, and stored under generated names.
-- Search queries are checked before they are sent. A blocked query is logged with the private part replaced by `[removed]`.
+- Search queries are checked before they are sent to the search provider. A blocked query is logged with the private part replaced by `[removed]`.
+- Jobs web research uses Tavily basic search. `TAVILY_API_KEY` stays in the local `.env` and is never logged or shown.
+- Search results are cached on this computer for 7 days. The run log shows the credits used.
 - By default, app data lives outside the repository, in `~/Library/Application Support/LaidOff Helper`.
 - The app refuses to start if the data folder is inside a Git repository and is not ignored.
 

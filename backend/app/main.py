@@ -8,6 +8,7 @@ from backend.app.api import checklist, events, files, jobs, jobs_agent, journals
 from backend.app.bind import require_loopback_bind
 from backend.app.datadir import require_safe_data_dir
 from backend.app.local_request import REJECT_MESSAGE, request_allowed
+from backend.app.agent_web import load_search_provider
 from backend.app.db import fail_running_agent_runs, init_db
 from backend.app.jobs_agent import INTERRUPTED
 from backend.app.envfile import load_env_file
@@ -29,6 +30,7 @@ async def lifespan(_app: FastAPI):
     load_env_file()
     require_safe_data_dir()
     init_db()
+    load_search_provider()
     fail_running_agent_runs(INTERRUPTED)
     task = asyncio.create_task(reminder_loop())
     try:

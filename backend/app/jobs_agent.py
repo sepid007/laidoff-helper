@@ -8,7 +8,17 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
 
-from backend.app import agent_text, agent_web, db, jobs_letter, jobs_review, money_ai, posting_safety, search_guard
+from backend.app import (
+    agent_text,
+    agent_web,
+    db,
+    jobs_cash_in,
+    jobs_letter,
+    jobs_review,
+    money_ai,
+    posting_safety,
+    search_guard,
+)
 from backend.app.money_text import extract_text
 
 MAX_SEARCHES = 15
@@ -27,7 +37,7 @@ MAX_LETTER_WORDS = jobs_letter.MAX_BODY_WORDS
 CHECK_FAILED = "This draft could not be written from the resume alone."
 TOO_LONG = "Too long for one page."
 NOT_SET_UP = "The job agent is not set up. You can still add and edit applications by hand."
-SEARCH_NOT_SET_UP = "Web search is not set up."
+RESEARCH_UNAVAILABLE = "Web research is unavailable"
 UNREADABLE_LINK = "We couldn't read that link. Paste the job description text instead."
 NOT_A_POSTING = "We couldn't find a single job posting at that link. Paste the job description text instead."
 INTERRUPTED = "The app stopped during this run."
@@ -214,6 +224,15 @@ def _parse_json(reply: str) -> dict:
     return value
 
 
+def _credit_line(call: object) -> str:
+    credits = int(getattr(call, "credits", 0) or 0)
+    if getattr(call, "cached", False):
+        return "Used 0 credits. Results came from the local cache."
+    if credits == 1:
+        return "Used 1 credit."
+    return f"Used {credits} credits."
+
+
 def _text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
 
@@ -305,12 +324,15 @@ class Runner:
         if not self.agent_mode:
             self.log("search", query, section)
         try:
-            results = agent_web.search(query, kind, self.timeout(SEARCH_TIMEOUT))
+            call = agent_web.search_call(query, kind, self.timeout(SEARCH_TIMEOUT))
         except agent_web.SearchUnavailable:
-            raise
+            self.log("error", RESEARCH_UNAVAILABLE, section)
+            return []
         except Exception:
             self.log("error", "The search failed", section)
             return []
+        self.log("credits", _credit_line(call), section)
+        results = call.results
         if self.agent_mode:
             self.search_cache[cache_key] = list(results)
         return results
@@ -383,9 +405,12 @@ def _execute(runner: Runner, steps: list[tuple[str, Callable[[], None]]]) -> Non
     except StopRun as stop:
         runner.log("stopped", stop.reason)
         _finish(runner, stop.state)
-    except (money_ai.MoneyHelpUnavailable, agent_web.SearchUnavailable) as exc:
+    except money_ai.MoneyHelpUnavailable as exc:
         runner.log("error", str(exc))
         _finish(runner, "failed", str(exc))
+    except agent_web.SearchUnavailable:
+        runner.log("error", RESEARCH_UNAVAILABLE)
+        _finish(runner, "finished")
     except Exception:
         message = "Something went wrong during this run."
         runner.log("error", message)
@@ -1183,7 +1208,10 @@ def _recruiter(ctx: Context) -> None:
 
 def _standard_steps(ctx: Context, topics: set[str] | None = None) -> list[tuple[str, Callable[[], None]]]:
     steps: list[tuple[str, Callable[[], None]]] = []
+    covered = jobs_cash_in.covered_topics(ctx.application["id"])
     for topic, kind, query, recent in TOPICS:
+        if topic in covered:
+            continue
         if topics is None or topic in topics:
             steps.append(
                 (topic, lambda topic=topic, kind=kind, query=query, recent=recent: _topic(ctx, topic, kind, query, recent))
@@ -1243,8 +1271,6 @@ def start_research(
 ) -> dict:
     if not money_ai.writing_configured():
         raise AgentError(503, NOT_SET_UP)
-    if not agent_web.search_configured():
-        raise AgentError(503, SEARCH_NOT_SET_UP)
     if db.running_agent_run(application["id"], "research"):
         raise AgentError(409, "Research and drafts is already running for this application.")
     resume = _resume_for(application, resume_id)
@@ -1257,6 +1283,9 @@ def start_research(
             needs="resume_text",
         )
     _safety_gate(application.get("description") or "", safety_confirmed)
+    start_on = db.local_today()
+    jobs_cash_in.drop_stale_reused(application["id"], start_on)
+    snapshot = jobs_cash_in.snapshot_kept(application, start_on)
     db.delete_open_agent_items(application["id"], db.AGENT_RESEARCH_KINDS + db.FIT_KINDS)
     run = db.create_agent_run(
         {
@@ -1268,6 +1297,7 @@ def start_research(
             "started_at": _stamp(),
         }
     )
+    jobs_cash_in.apply_reuse(application, run, start_on, snapshot)
     profile = db.get_profile()
     start_background(lambda: _research_worker(run["id"], application, text, profile))
     return run

@@ -11,7 +11,7 @@ How to check that the research agent works, from automated tests to a real run.
   .venv/bin/pip install -r backend/requirements.txt
   ```
 
-- `.env` (never committed) has `OPENAI_API_KEY` and `BRAVE_SEARCH_API_KEY` for real runs. For tracing, also set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, plus `LANGFUSE_BASE_URL` if you don't use the default Langfuse Cloud region. Leave `LANGSMITH_TRACING` unset.
+- `.env` (never committed) has `OPENAI_API_KEY` and `TAVILY_API_KEY` for real runs. Automated tests use fake search results and do not spend Tavily credits. For tracing, also set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, plus `LANGFUSE_BASE_URL` if you don't use the default Langfuse Cloud region. Leave `LANGSMITH_TRACING` unset.
 - For manual checks, use a throwaway data folder so your real Jobs data is not touched: `export LAIDOFF_DATA_DIR=/tmp/laidoff-agent-check`.
 
 ## 1. Automated tests (no network, no keys)

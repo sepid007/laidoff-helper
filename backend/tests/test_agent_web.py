@@ -1,10 +1,12 @@
 import json
-from urllib.parse import parse_qs, urlparse
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
-from backend.app import agent_web
+from backend.app import agent_web, db, search_provider
 from backend.app.agent_web import Fetched
+from backend.app.db import init_db
 
 ROBOTS_OPEN = Fetched(200, "https://example.com/robots.txt", "text/plain", b"User-agent: *\nAllow: /\n")
 ROBOTS_CLOSED = Fetched(200, "https://example.com/robots.txt", "text/plain", b"User-agent: *\nDisallow: /\n")
@@ -157,64 +159,149 @@ def test_read_page_reports_unreachable(pages: dict) -> None:
     assert page.skip_reason
 
 
-def test_brave_web_search_request_and_results(pages: dict, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("BRAVE_SEARCH_API_KEY", "test-key")
+@pytest.fixture()
+def search_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LAIDOFF_DATA_DIR", str(tmp_path / "data"))
+    init_db()
+    agent_web.load_search_provider()
+
+
+def _tavily_body(**overrides: object) -> dict:
     body = {
-        "web": {
-            "results": [
-                {
-                    "title": "Northwind - About",
-                    "url": "https://northwind.example.com/about",
-                    "description": "Northwind makes <strong>maps</strong>.",
-                    "page_age": "2026-09-01T00:00:00",
-                }
-            ]
-        }
+        "results": [
+            {
+                "title": "Northwind - About",
+                "url": "https://northwind.example.com/about",
+                "content": "Northwind makes <strong>maps</strong>.",
+                "published_date": "Tue, 01 Sep 2026 00:00:00 GMT",
+            }
+        ],
+        "usage": {"credits": 1},
     }
-
-    def fake_fetch(url: str, timeout: float, headers: dict | None = None) -> Fetched:
-        pages["calls"].append({"url": url, "timeout": timeout, "headers": headers or {}})
-        return Fetched(200, url, "application/json", json.dumps(body).encode())
-
-    monkeypatch.setattr(agent_web, "_fetch", fake_fetch)
-    results = agent_web.search("Northwind company overview", "web", timeout=7)
-    call = pages["calls"][-1]
-    parsed = urlparse(call["url"])
-    assert parsed.netloc == "api.search.brave.com"
-    assert parsed.path == "/res/v1/web/search"
-    assert parse_qs(parsed.query)["q"] == ["Northwind company overview"]
-    assert call["headers"]["X-Subscription-Token"] == "test-key"
-    assert call["timeout"] == 7
-    assert results[0].url == "https://northwind.example.com/about"
-    assert results[0].description == "Northwind makes maps."
-    assert results[0].published == "2026-09-01"
+    body.update(overrides)
+    return body
 
 
-def test_brave_news_search_uses_past_year(pages: dict, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("BRAVE_SEARCH_API_KEY", "test-key")
-    body = {"results": [{"title": "Layoffs", "url": "https://news.example.com/l", "page_age": "2026-08-01"}]}
+def test_tavily_web_search_uses_basic_depth(search_data: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TAVILY_API_KEY", "test-key")
+    calls: list[dict] = []
 
-    def fake_fetch(url: str, timeout: float, headers: dict | None = None) -> Fetched:
-        pages["calls"].append({"url": url})
-        return Fetched(200, url, "application/json", json.dumps(body).encode())
+    def fake_post(url: str, payload: dict, timeout: float, headers: dict) -> tuple[int, bytes]:
+        calls.append({"url": url, "payload": payload, "timeout": timeout, "headers": headers})
+        return 200, json.dumps(_tavily_body()).encode()
 
-    monkeypatch.setattr(agent_web, "_fetch", fake_fetch)
+    monkeypatch.setattr(search_provider, "_post_json", fake_post)
+    call = agent_web.search_call("Northwind company overview", "web", timeout=7)
+    sent = calls[0]
+    assert sent["url"] == "https://api.tavily.com/search"
+    assert sent["payload"]["query"] == "Northwind company overview"
+    assert sent["payload"]["search_depth"] == "basic"
+    assert sent["payload"]["topic"] == "general"
+    assert sent["payload"]["auto_parameters"] is False
+    assert sent["payload"]["include_raw_content"] is False
+    assert sent["payload"]["include_usage"] is True
+    assert sent["headers"]["Authorization"] == "Bearer test-key"
+    assert sent["timeout"] == 7
+    assert call.credits == 1
+    assert call.cached is False
+    assert call.results[0].url == "https://northwind.example.com/about"
+    assert call.results[0].description == "Northwind makes maps."
+    assert call.results[0].published == "2026-09-01"
+
+
+def test_tavily_news_search_uses_past_year(search_data: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TAVILY_API_KEY", "test-key")
+    calls: list[dict] = []
+
+    def fake_post(url: str, payload: dict, timeout: float, headers: dict) -> tuple[int, bytes]:
+        calls.append(payload)
+        return 200, json.dumps(
+            {
+                "results": [
+                    {
+                        "title": "Layoffs",
+                        "url": "https://news.example.com/l",
+                        "content": "Cuts",
+                        "published_date": "2026-08-01",
+                    }
+                ],
+                "usage": {"credits": 1},
+            }
+        ).encode()
+
+    monkeypatch.setattr(search_provider, "_post_json", fake_post)
     results = agent_web.search("Northwind layoffs", "news", timeout=5)
-    parsed = urlparse(pages["calls"][-1]["url"])
-    assert parsed.path == "/res/v1/news/search"
-    assert parse_qs(parsed.query)["freshness"] == ["py"]
+    assert calls[0]["topic"] == "news"
+    assert calls[0]["time_range"] == "year"
+    assert calls[0]["search_depth"] == "basic"
     assert results[0].published == "2026-08-01"
 
 
-def test_search_needs_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("BRAVE_SEARCH_API_KEY", raising=False)
+def test_search_cache_avoids_a_second_paid_request(search_data: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TAVILY_API_KEY", "test-key")
+    calls = {"count": 0}
+
+    def fake_post(url: str, payload: dict, timeout: float, headers: dict) -> tuple[int, bytes]:
+        calls["count"] += 1
+        return 200, json.dumps(_tavily_body()).encode()
+
+    monkeypatch.setattr(search_provider, "_post_json", fake_post)
+    first = agent_web.search_call("Northwind company overview", "web", timeout=5)
+    second = agent_web.search_call("Northwind company overview", "web", timeout=5)
+    assert calls["count"] == 1
+    assert first.credits == 1
+    assert second.cached is True
+    assert second.credits == 0
+    assert second.results[0].url == first.results[0].url
+
+
+def test_search_cache_expires_after_seven_days(search_data: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TAVILY_API_KEY", "test-key")
+    calls = {"count": 0}
+
+    def fake_post(url: str, payload: dict, timeout: float, headers: dict) -> tuple[int, bytes]:
+        calls["count"] += 1
+        return 200, json.dumps(_tavily_body()).encode()
+
+    monkeypatch.setattr(search_provider, "_post_json", fake_post)
+    agent_web.search("Northwind company overview", "web", timeout=5)
+    old = (datetime.now(timezone.utc) - timedelta(days=8)).replace(microsecond=0).isoformat()
+    with db.connect() as connection:
+        connection.execute("UPDATE search_cache SET saved_at = ?", (old,))
+    agent_web.search("Northwind company overview", "web", timeout=5)
+    assert calls["count"] == 2
+
+
+def test_missing_key_and_used_credits_are_unavailable(search_data: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
     assert not agent_web.search_configured()
-    with pytest.raises(agent_web.SearchUnavailable):
+    with pytest.raises(agent_web.SearchUnavailable, match="Web research is unavailable"):
         agent_web.search("anything", "web", timeout=5)
 
+    monkeypatch.setenv("TAVILY_API_KEY", "test-key")
 
-def test_searcher_seam_replaces_brave(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("BRAVE_SEARCH_API_KEY", raising=False)
+    def exhausted(url: str, payload: dict, timeout: float, headers: dict) -> tuple[int, bytes]:
+        return 432, b'{"detail":{"error":"usage limit"}}'
+
+    monkeypatch.setattr(search_provider, "_post_json", exhausted)
+    with pytest.raises(agent_web.SearchUnavailable, match="Web research is unavailable"):
+        agent_web.search("Northwind company overview", "web", timeout=5)
+
+
+def test_search_errors_do_not_include_the_key(search_data: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TAVILY_API_KEY", "secret-search-key")
+
+    def boom(url: str, payload: dict, timeout: float, headers: dict) -> tuple[int, bytes]:
+        raise RuntimeError("Web search failed")
+
+    monkeypatch.setattr(search_provider, "_post_json", boom)
+    with pytest.raises(RuntimeError) as caught:
+        agent_web.search("Northwind company overview", "web", timeout=5)
+    assert "secret-search-key" not in str(caught.value)
+
+
+def test_searcher_seam_replaces_the_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
     seen = []
     agent_web.set_searcher(lambda query, kind, timeout: seen.append((query, kind)) or [])
     try:

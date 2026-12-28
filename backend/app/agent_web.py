@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import ipaddress
 import json
-import os
 import re
 import urllib.error
 import urllib.parse
@@ -10,12 +9,12 @@ import urllib.request
 import urllib.robotparser
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 
 MAX_PAGE_BYTES = 2 * 1024 * 1024
 USER_AGENT = "LaidOffHelper/1.0 (personal job research; local app)"
-BRAVE_WEB_URL = "https://api.search.brave.com/res/v1/web/search"
-BRAVE_NEWS_URL = "https://api.search.brave.com/res/v1/news/search"
+CACHE_DAYS = 7
 BLOCKED_STATUSES = {401, 403, 407, 429, 999}
 SIGN_IN_PATH_RE = re.compile(
     r"(?i)(?:^|/)(?:log-?in|sign-?in|authwall|checkpoint|sso|auth)(?:/|$|[._-])"
@@ -65,6 +64,8 @@ Reader = Callable[[str, float, bool], Page]
 
 _searcher: Searcher | None = None
 _reader: Reader | None = None
+_provider_name = "tavily"
+_provider_loaded = False
 
 
 def set_searcher(searcher: Searcher | None) -> None:
@@ -77,8 +78,50 @@ def set_reader(reader: Reader | None) -> None:
     _reader = reader
 
 
+def load_search_provider() -> None:
+    global _provider_name, _provider_loaded
+    from backend.app import db, search_provider
+
+    saved = None
+    try:
+        if db.db_path().exists():
+            saved = db.get_app_setting("search_provider")
+    except Exception:
+        saved = None
+    if saved in search_provider.PROVIDERS:
+        _provider_name = saved
+    else:
+        _provider_name = search_provider.DEFAULT_PROVIDER
+    _provider_loaded = True
+
+
+def current_search_provider() -> str:
+    if not _provider_loaded:
+        load_search_provider()
+    return _provider_name
+
+
+def set_search_provider(name: str) -> str:
+    global _provider_name, _provider_loaded
+    from backend.app import db, search_provider
+
+    if name not in search_provider.PROVIDERS:
+        raise ValueError("Choose a search provider from the list.")
+    db.save_app_setting("search_provider", name)
+    _provider_name = name
+    _provider_loaded = True
+    return _provider_name
+
+
 def search_configured() -> bool:
-    return _searcher is not None or bool(os.environ.get("BRAVE_SEARCH_API_KEY", "").strip())
+    if _searcher is not None:
+        return True
+    from backend.app import search_provider
+
+    try:
+        return search_provider.provider_for(current_search_provider()).configured()
+    except SearchUnavailable:
+        return False
 
 
 def validate_link(link: str) -> str:
@@ -308,49 +351,89 @@ def read_page(url: str, timeout: float = 15, check_robots: bool = False) -> Page
     return _real_read(url, timeout, check_robots)
 
 
-def _brave_search(query: str, kind: str, timeout: float) -> list[SearchResult]:
-    key = os.environ.get("BRAVE_SEARCH_API_KEY", "").strip()
-    if not key:
-        raise SearchUnavailable("Web search is not set up")
-    params = {"q": query, "count": "10"}
-    base = BRAVE_WEB_URL
-    if kind == "news":
-        base = BRAVE_NEWS_URL
-        params["freshness"] = "py"
-    url = f"{base}?{urllib.parse.urlencode(params)}"
-    try:
-        fetched = _fetch(
-            url,
-            timeout,
-            {"Accept": "application/json", "X-Subscription-Token": key},
-        )
-    except FetchError as exc:
-        raise RuntimeError("Web search failed") from exc
-    if fetched.status != 200:
-        raise RuntimeError(f"Web search failed (HTTP {fetched.status})")
-    try:
-        data = json.loads(fetched.body.decode("utf-8", errors="replace"))
-    except json.JSONDecodeError as exc:
-        raise RuntimeError("Web search failed") from exc
-    entries = data.get("results", []) if kind == "news" else (data.get("web") or {}).get("results", [])
+def _cache_key(query: str) -> str:
+    return " ".join((query or "").split()).casefold()
+
+
+def _results_from_cache(raw: str) -> list[SearchResult]:
+    data = json.loads(raw)
     results = []
-    for entry in entries:
-        link = entry.get("url") or ""
-        if not link:
+    for entry in data if isinstance(data, list) else []:
+        if not isinstance(entry, dict) or not entry.get("url"):
             continue
-        match = DATE_RE.search(str(entry.get("page_age") or ""))
         results.append(
             SearchResult(
-                title=TAG_RE.sub("", entry.get("title") or "").strip(),
-                url=link,
-                description=TAG_RE.sub("", entry.get("description") or "").strip(),
-                published=match.group(1) if match else None,
+                title=str(entry.get("title") or ""),
+                url=str(entry["url"]),
+                description=str(entry.get("description") or ""),
+                published=entry.get("published") if isinstance(entry.get("published"), str) else None,
             )
         )
     return results
 
 
-def search(query: str, kind: str = "web", timeout: float = 10) -> list[SearchResult]:
+def _cached_results(provider: str, query: str, kind: str) -> list[SearchResult] | None:
+    from backend.app import db
+
+    try:
+        row = db.get_search_cache(provider, _cache_key(query), kind)
+    except Exception:
+        return None
+    if row is None:
+        return None
+    try:
+        saved = datetime.fromisoformat(str(row["saved_at"]))
+    except ValueError:
+        return None
+    if saved.tzinfo is None:
+        saved = saved.replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) - saved > timedelta(days=CACHE_DAYS):
+        return None
+    try:
+        return _results_from_cache(str(row["results_json"]))
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return None
+
+
+def _store_cache(provider: str, query: str, kind: str, results: list[SearchResult]) -> None:
+    from backend.app import db
+
+    payload = [
+        {
+            "title": item.title,
+            "url": item.url,
+            "description": item.description,
+            "published": item.published,
+        }
+        for item in results
+    ]
+    try:
+        db.save_search_cache(
+            provider,
+            _cache_key(query),
+            kind,
+            json.dumps(payload),
+            datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        )
+    except Exception:
+        return
+
+
+def search_call(query: str, kind: str = "web", timeout: float = 10):
+    from backend.app import search_provider
+
     if _searcher is not None:
-        return _searcher(query, kind, timeout)
-    return _brave_search(query, kind, timeout)
+        return search_provider.SearchCall(results=_searcher(query, kind, timeout), credits=0)
+    provider = search_provider.provider_for(current_search_provider())
+    if not provider.configured():
+        raise SearchUnavailable(search_provider.RESEARCH_UNAVAILABLE)
+    cached = _cached_results(provider.name, query, kind)
+    if cached is not None:
+        return search_provider.SearchCall(results=cached, credits=0, cached=True)
+    outcome = provider.search(query, kind, timeout)
+    _store_cache(provider.name, query, kind, outcome.results)
+    return outcome
+
+
+def search(query: str, kind: str = "web", timeout: float = 10) -> list[SearchResult]:
+    return search_call(query, kind, timeout).results

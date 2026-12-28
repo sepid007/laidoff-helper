@@ -10,6 +10,16 @@ describe("page layout", () => {
     expect(styles).toMatch(/\.checklist-grid-wrap\s*\{[^}]*overflow-x:\s*auto/);
   });
 
+  it("gives Jobs download links the same button border as other actions", () => {
+    expect(styles).toMatch(/\.jobs-section a\.button\s*\{[^}]*border:\s*1px solid var\(--line\)/);
+  });
+
+  it("lets the application actions menu open outside the table", () => {
+    expect(styles).toMatch(
+      /@media \(min-width: 768px\)\s*\{[\s\S]*\.jobs-section \.jobs-table-wrap:has\(\.jobs-applications-table\)\s*\{[^}]*overflow:\s*visible/,
+    );
+  });
+
   it("uses dark text on a light page", () => {
     expect(styles).toContain("--text: #111827");
     expect(styles).toContain("--page-bg: #f5f6f8");

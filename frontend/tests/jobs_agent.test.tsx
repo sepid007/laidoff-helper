@@ -523,10 +523,23 @@ describe("agent panel", () => {
     expect(panel(container).querySelector('[role="alert"]')?.textContent).toContain("Database is busy");
   });
 
-  it("disables Research and drafts when web search is not set up", async () => {
+  it("keeps research available when web research is unavailable", async () => {
     const { container } = await renderJobs(() => undefined, { status: { writing: true, search: false } });
-    expect(button(panel(container), "Research and drafts")?.disabled).toBe(true);
-    expect(panel(container).textContent).toContain("Web search is not set up.");
+    expect(button(panel(container), "Research and drafts")?.disabled).toBe(false);
+    expect(panel(container).textContent).toContain("Web research is unavailable");
+    expect((panel(container).querySelector("#agent-search-provider") as HTMLSelectElement).value).toBe("tavily");
+  });
+
+  it("saves the search provider from settings", async () => {
+    const { container, calls } = await renderJobs((url, method) =>
+      url === "/api/jobs/agent/search-provider" && method === "PUT"
+        ? jsonResponse({ search_provider: "tavily", search: true, search_providers: ["tavily"] })
+        : undefined,
+    );
+    const select = panel(container).querySelector("#agent-search-provider") as HTMLSelectElement;
+    expect(select.value).toBe("tavily");
+    await type(select, "tavily");
+    expect(calls.find((call) => call.url === "/api/jobs/agent/search-provider")?.body).toEqual({ provider: "tavily" });
   });
 
   it("starts research with the chosen resume version", async () => {
@@ -1307,6 +1320,152 @@ describe("research agent panel", () => {
       }),
     });
     expect(panel(container).textContent).toContain("Partial score: 75");
+  });
+
+  it("shows reused company research and still shows this job's recruiter, reports, and fit", async () => {
+    const reused = {
+      reused_from_application_id: "a0",
+      reused_from_company: "Northwind",
+      reused_from_position: "Data Analyst",
+      reused_finished_on: "2026-12-20",
+    };
+    const finished = summary({
+      runs: [run()],
+      items: [
+        item("research", {
+          id: "topic-what",
+          state: "approved",
+          payload: {
+            topic: "what_it_does",
+            facts: [
+              {
+                statement: "Northwind sells tea.",
+                source_url: "https://news.example.com/a",
+                source_title: "About Northwind",
+                date: "2026-11-02",
+                date_kind: "published",
+              },
+            ],
+            not_found: false,
+            ...reused,
+          },
+        }),
+        item("people_known", {
+          payload: {
+            people: [
+              {
+                person_id: "p9",
+                name: "Casey Nguyen",
+                company: "Northwind",
+                how_known: "Former coworker",
+                statement: "Casey worked with the mapping team.",
+                supporting_text: "Former coworker",
+              },
+            ],
+            not_found: false,
+            ...reused,
+          },
+        }),
+        allItems.find((entry) => entry.kind === "interview_reports"),
+        allItems.find((entry) => entry.kind === "recruiter"),
+      ],
+      fit: { available: true, label: "Fit score", partial: false, total: 72, total_state: "waiting", parts: [] },
+    });
+    const { container } = await renderJobs(() => undefined, { agent: finished });
+    const text = panel(container).textContent ?? "";
+    expect(text).toContain("Northwind sells tea.");
+    expect(text).toContain("Casey Nguyen");
+    expect(text).toContain("Approved");
+    expect(text).toContain("Waiting for approval");
+    expect(text).toContain("Reused from Northwind, Data Analyst. Researched 2026-12-20.");
+    expect(text).toContain("Two rounds and a SQL test.");
+    expect(text).toContain("Riley Chen");
+    expect(text).toContain("Fit score");
+    expect(button(panel(container), "Continue to drafting")).toBeTruthy();
+  });
+
+  it("hides Continue to drafting while a reused research run is still going", async () => {
+    const { container } = await renderJobs(() => undefined, {
+      agent: summary({
+        running: run({ state: "running", ended_at: null }),
+        runs: [run({ state: "running", ended_at: null })],
+        items: [
+          item("research", {
+            payload: {
+              topic: "what_it_does",
+              facts: [],
+              not_found: true,
+              reused_from_company: "Northwind",
+              reused_from_position: "Data Analyst",
+              reused_finished_on: "2026-12-20",
+            },
+          }),
+        ],
+      }),
+    });
+    expect(panel(container).textContent).toContain("Reused from Northwind, Data Analyst. Researched 2026-12-20.");
+    expect(button(panel(container), "Continue to drafting")).toBeUndefined();
+  });
+
+  it("keeps recruiter, interview reports, and fit free of a reused line", async () => {
+    const { container } = await renderJobs(() => undefined, {
+      agent: summary({
+        runs: [run()],
+        items: [
+          item("research", {
+            state: "waiting",
+            payload: {
+              topic: "layoffs",
+              facts: [],
+              not_found: true,
+              reused_from_company: "Northwind",
+              reused_from_position: "Data Analyst",
+              reused_finished_on: "2026-12-20",
+            },
+          }),
+          allItems.find((entry) => entry.kind === "interview_reports"),
+          allItems.find((entry) => entry.kind === "recruiter"),
+        ],
+        fit: { available: true, label: "Fit score", total: 70, total_state: "waiting", parts: [] },
+      }),
+    });
+    const cards = Array.from(panel(container).querySelectorAll(".agent-card"));
+    const reusedCards = cards.filter((card) => card.textContent?.includes("Reused from Northwind, Data Analyst."));
+    expect(reusedCards).toHaveLength(1);
+    expect(panel(container).textContent).toContain("Not found");
+    const line = panel(container).querySelector(".agent-reused") as HTMLElement;
+    expect(line).toBeTruthy();
+    line.style.width = "375px";
+    expect(line.classList.contains("agent-reused")).toBe(true);
+    expect(line.textContent).toBe("Reused from Northwind, Data Analyst. Researched 2026-12-20.");
+  });
+
+  it("approves and discards a waiting reused copy with the existing item action", async () => {
+    const waiting = item("research", {
+      id: "reuse-layoffs",
+      state: "waiting",
+      payload: {
+        topic: "layoffs",
+        facts: [],
+        not_found: true,
+        reused_from_company: "Northwind",
+        reused_from_position: "Data Analyst",
+        reused_finished_on: "2026-12-20",
+      },
+    });
+    const { container, calls } = await renderJobs(
+      (url, method) => {
+        if (url === "/api/jobs/agent/items/reuse-layoffs" && method === "PATCH") {
+          return jsonResponse({ ...waiting, state: "discarded" });
+        }
+        return undefined;
+      },
+      { agent: summary({ runs: [run()], items: [waiting] }) },
+    );
+    expect(button(panel(container), "Approve")).toBeTruthy();
+    await click(button(panel(container), "Discard"));
+    expect(calls.some((call) => call.url === "/api/jobs/agent/items/reuse-layoffs" && call.method === "PATCH")).toBe(true);
+    expect(calls.find((call) => call.method === "PATCH")?.body).toEqual({ action: "discard", text: null });
   });
 
   it("pauses research when instruction-like lines are returned", async () => {

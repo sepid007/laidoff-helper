@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Profile, getProfile } from "./api";
-import Button from "./components/shared/Button";
 import Checklist from "./components/Checklist";
 import FileUpload from "./components/FileUpload";
 import Calendar from "./components/Calendar";
@@ -23,7 +22,6 @@ export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
-  const [profileHidden, setProfileHidden] = useState(false);
   const [section, setSection] = useState(currentSection());
 
   useEffect(() => {
@@ -74,7 +72,7 @@ export default function App() {
   if (!ready) {
     return (
       <>
-        <NavBar onProfile={() => setProfileHidden(false)} />
+        <NavBar />
         <main>
           <header className="page-header">
             <h1>LaidOff Helper</h1>
@@ -87,7 +85,7 @@ export default function App() {
 
   return (
     <>
-      <NavBar onProfile={() => setProfileHidden(false)} />
+      <NavBar />
     <main
       className={
         section === "#profile"
@@ -121,24 +119,11 @@ export default function App() {
           }}
         />
       ) : null}
-      <div className={profileHidden ? "page-layout profile-hidden" : "page-layout"}>
-        <div id="profile" className="page-side" hidden={profileHidden || section !== "#profile"}>
-          <ProfileForm
-            initial={profile}
-            onSaved={setProfile}
-            onHide={() => setProfileHidden(true)}
-          />
+      <div className="page-layout">
+        <div id="profile" className="page-side" hidden={section !== "#profile"}>
+          <ProfileForm initial={profile} onSaved={setProfile} />
         </div>
-        <div className="page-main" hidden={section === "#profile" && !profileHidden}>
-          {profileHidden ? (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setProfileHidden(false)}
-            >
-              Show profile
-            </Button>
-          ) : null}
+        <div className="page-main" hidden={section === "#profile"}>
           {profile ? (
             <>
               <div hidden={section !== "#files"}>

@@ -228,7 +228,7 @@ describe("profile", () => {
     expect(container.textContent).toContain("Your profile is saved.");
   });
 
-  it("hides and shows the profile sidebar", async () => {
+  it("keeps the profile form visible without a hide control", async () => {
     mockFetch(async (input) => {
       const url = String(input);
       if (url === "/api/profile") {
@@ -249,21 +249,11 @@ describe("profile", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    const hide = Array.from(container.querySelectorAll("button")).find(
-      (button) => button.textContent === "Hide profile",
-    );
-    expect(hide).toBeTruthy();
-    await act(async () => {
-      hide?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect((container.querySelector("#profile") as HTMLElement).hidden).toBe(true);
-    const show = Array.from(container.querySelectorAll("button")).find(
-      (button) => button.textContent === "Show profile",
-    );
-    await act(async () => {
-      show?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    const labels = Array.from(container.querySelectorAll("button")).map((button) => button.textContent);
+    expect(labels).not.toContain("Hide profile");
+    expect(labels).not.toContain("Show profile");
     expect((container.querySelector("#profile") as HTMLElement).hidden).toBe(false);
+    expect(container.querySelector("#name")).toBeTruthy();
   });
 
   it("asks for an email address and keeps the saved address", async () => {

@@ -5,7 +5,7 @@ How to check the feature, from automated tests to a local manual pass. Use a thr
 ## Prerequisites
 
 - macOS 12.5, the project's `.venv` with Python 3.12, and Node.js 22.
-- No new packages. `.env` needs `OPENAI_API_KEY` and `BRAVE_SEARCH_API_KEY` only for a real run.
+- No new packages. `.env` needs `OPENAI_API_KEY` and `TAVILY_API_KEY` only for a real run. Automated tests use fake search results and do not spend Tavily credits.
 - `export LAIDOFF_DATA_DIR=/tmp/laidoff-fit-check`
 
 ## 1. Automated tests

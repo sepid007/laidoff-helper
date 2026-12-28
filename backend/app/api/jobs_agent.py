@@ -10,6 +10,7 @@ from backend.app import (
     agent_tracing,
     agent_web,
     db,
+    search_provider,
     jobs_agent,
     jobs_fit,
     jobs_followups,
@@ -26,6 +27,7 @@ from backend.app.models import (
     AgentRunOut,
     AgentStatusOut,
     AgentSummaryOut,
+    SearchProviderIn,
     EventIn,
     InterviewPrepIn,
     ItemActionIn,
@@ -85,6 +87,22 @@ def agent_status() -> dict:
         "writing": money_ai.writing_configured(),
         "search": agent_web.search_configured(),
         "tracing": agent_tracing.tracing_configured(),
+        "search_provider": agent_web.current_search_provider(),
+        "search_providers": list(search_provider.PROVIDERS),
+    }
+
+
+@router.put("/jobs/agent/search-provider")
+def save_search_provider(payload: SearchProviderIn) -> dict:
+    _gate()
+    try:
+        provider = agent_web.set_search_provider((payload.provider or "").strip())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "search_provider": provider,
+        "search": agent_web.search_configured(),
+        "search_providers": list(search_provider.PROVIDERS),
     }
 
 

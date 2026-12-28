@@ -454,6 +454,18 @@ def init_db() -> None:
             );
             CREATE INDEX IF NOT EXISTS agent_questions_by_application
                 ON agent_questions (application_id, asked_at DESC);
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS search_cache (
+                provider TEXT NOT NULL,
+                query TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                results_json TEXT NOT NULL,
+                saved_at TEXT NOT NULL,
+                PRIMARY KEY (provider, query, kind)
+            );
             """
         )
 
@@ -1372,6 +1384,10 @@ def normalize_key(value: str | None) -> str:
     return (value or "").strip().casefold()
 
 
+def company_key(value: str | None) -> str:
+    return " ".join((value or "").split()).casefold()
+
+
 def _application_row(row: sqlite3.Row | dict) -> dict:
     item = dict(row)
     item.pop("resume_original_name", None)
@@ -1869,6 +1885,18 @@ def list_agent_runs(application_id: str) -> list[dict]:
     return [_agent_run_row(row) for row in rows]
 
 
+def list_finished_research_runs() -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT * FROM agent_runs
+            WHERE kind = 'research' AND state = 'finished'
+            ORDER BY ended_at DESC, rowid DESC
+            """
+        ).fetchall()
+    return [_agent_run_row(row) for row in rows]
+
+
 def running_agent_run(application_id: str, kind: str | None = None) -> dict | None:
     query = "SELECT * FROM agent_runs WHERE application_id = ? AND state = 'running'"
     params: list[object] = [application_id]
@@ -1977,6 +2005,18 @@ def get_agent_item(item_id: str) -> dict | None:
     with connect() as connection:
         row = connection.execute("SELECT * FROM agent_items WHERE id = ?", (item_id,)).fetchone()
     return _agent_item_row(row) if row else None
+
+
+def list_company_research_items() -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT * FROM agent_items
+            WHERE kind IN ('research', 'people_known')
+            ORDER BY created_at, rowid
+            """
+        ).fetchall()
+    return [_agent_item_row(row) for row in rows]
 
 
 def list_agent_items(application_id: str, include_discarded: bool = False) -> list[dict]:
@@ -2337,6 +2377,51 @@ def insert_followup_suggestion(record: dict) -> dict:
     saved = get_followup_suggestion(payload["id"])
     assert saved is not None
     return saved
+
+
+def get_app_setting(key: str) -> str | None:
+    with connect() as connection:
+        row = connection.execute("SELECT value FROM app_settings WHERE key = ?", (key,)).fetchone()
+    return None if row is None else str(row["value"])
+
+
+def save_app_setting(key: str, value: str) -> None:
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO app_settings (key, value) VALUES (?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """,
+            (key, value),
+        )
+
+
+def get_search_cache(provider: str, query: str, kind: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(
+            """
+            SELECT results_json, saved_at FROM search_cache
+            WHERE provider = ? AND query = ? AND kind = ?
+            """,
+            (provider, query, kind),
+        ).fetchone()
+    if row is None:
+        return None
+    return {"results_json": row["results_json"], "saved_at": row["saved_at"]}
+
+
+def save_search_cache(provider: str, query: str, kind: str, results_json: str, saved_at: str) -> None:
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO search_cache (provider, query, kind, results_json, saved_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(provider, query, kind) DO UPDATE SET
+                results_json = excluded.results_json,
+                saved_at = excluded.saved_at
+            """,
+            (provider, query, kind, results_json, saved_at),
+        )
 
 
 def update_followup_suggestion(suggestion_id: str, **fields: object) -> dict:
