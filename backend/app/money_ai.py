@@ -61,6 +61,7 @@ def complete(system: str, user: str, timeout: float = 30) -> str:
         {
             "model": "gpt-6-luna",
             "reasoning_effort": "none",
+            "store": False,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},

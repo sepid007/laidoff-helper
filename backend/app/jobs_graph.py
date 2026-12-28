@@ -49,6 +49,7 @@ def _model(timeout: float) -> Any:
         reasoning_effort="low",
         max_retries=0,
         request_timeout=min(60, max(1, timeout)),
+        store=False,
     )
 
 
