@@ -699,9 +699,12 @@ def test_resume_label_stays_after_resume_is_deleted(agent: TestClient) -> None:
     saved = add_app(agent)
     research(agent, saved["id"])
     draft(agent, saved["id"])
-    assert agent.delete(f"/api/jobs/resumes/{resume['id']}").status_code == 200
+    preview = agent.get(f"/api/jobs/resumes/{resume['id']}/delete-preview").json()
+    assert preview["drafts"]
+    assert agent.delete(f"/api/jobs/resumes/{resume['id']}").status_code == 409
+    assert agent.delete(f"/api/jobs/resumes/{resume['id']}?copies=delete").status_code == 200
     data = summary(agent, saved["id"])
-    assert items_of(data, "cover_letter")[0]["resume_name"] == "main-resume.txt"
+    assert items_of(data, "cover_letter") == []
     assert data["runs"][0]["resume_name"] == "main-resume.txt"
 
 

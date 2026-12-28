@@ -264,7 +264,7 @@ def test_resume_versions_and_main(client: TestClient) -> None:
     assert large.status_code == 400
 
 
-def test_resume_used_by_an_application_cannot_be_deleted(client: TestClient) -> None:
+def test_resume_used_by_an_application_can_be_deleted(client: TestClient) -> None:
     ready(client)
     main = upload_resume(client, "main.pdf")
     spare = upload_resume(client, "spare.pdf")
@@ -279,23 +279,14 @@ def test_resume_used_by_an_application_cannot_be_deleted(client: TestClient) -> 
     )
     assert unknown.status_code == 400
 
-    blocked = client.delete(f"/api/jobs/resumes/{spare['id']}")
-    assert blocked.status_code == 409
-    assert "Northwind" in blocked.json()["detail"]
-    assert "Analyst" in blocked.json()["detail"]
-    assert len(client.get("/api/jobs/resumes").json()["resumes"]) == 2
-
-    assert client.delete(f"/api/jobs/resumes/{main['id']}").status_code == 200
-    remaining = client.get("/api/jobs/resumes").json()["resumes"]
-    assert [item["original_name"] for item in remaining] == ["spare.pdf"]
-    assert remaining[0]["is_main"] is False
-    assert remaining[0]["used_by"] == 1
-
-    client.put(
-        f"/api/jobs/applications/{created['id']}",
-        json={"company": "Northwind", "position": "Analyst", "resume_id": None},
-    )
     assert client.delete(f"/api/jobs/resumes/{spare['id']}").status_code == 200
+    remaining = client.get("/api/jobs/resumes").json()["resumes"]
+    assert [item["original_name"] for item in remaining] == ["main.pdf"]
+    kept = client.get(f"/api/jobs/applications/{created['id']}").json()
+    assert kept["resume_id"] is None
+    assert kept["company"] == "Northwind"
+    assert kept["position"] == "Analyst"
+    assert main["id"]
 
 
 def test_edd_weeks_and_rows(client: TestClient) -> None:

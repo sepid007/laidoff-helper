@@ -7,7 +7,7 @@ from uuid import uuid4
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 
-from backend.app import db, jobs_agent, jobs_pdf, jobs_record, resume_files
+from backend.app import db, jobs_agent, jobs_pdf, jobs_record, resume_delete, resume_files
 from backend.app.api.events import to_utc
 from backend.app.api.people import local_time_zone
 from backend.app.emailer import MYEDD_URL
@@ -300,18 +300,27 @@ def make_main_resume(resume_id: str) -> dict:
     return {"ok": True}
 
 
-@router.delete("/jobs/resumes/{resume_id}")
-def remove_resume(resume_id: str) -> dict:
+@router.get("/jobs/resumes/{resume_id}/delete-preview")
+def resume_delete_preview(resume_id: str) -> dict:
     _gate()
-    _resume_or_404(resume_id)
-    used_by = db.applications_using_resume(resume_id)
-    if used_by:
-        names = "; ".join(f"{item['company']}, {item['position']}" for item in used_by)
+    record = _resume_or_404(resume_id)
+    return resume_delete.resume_copies(record)
+
+
+@router.delete("/jobs/resumes/{resume_id}")
+def remove_resume(resume_id: str, copies: str | None = Query(default=None)) -> dict:
+    _gate()
+    record = _resume_or_404(resume_id)
+    preview = resume_delete.resume_copies(record)
+    has_copies = bool(preview["pasted_text"] or preview["drafts"] or preview["applied_copies"])
+    if has_copies and copies not in {"delete", "keep"}:
         raise HTTPException(
             status_code=409,
-            detail=f"This resume version is used by: {names}. Choose another version for those applications first.",
+            detail="This resume text is also stored elsewhere. Choose whether to delete those copies or keep the Applied copies.",
         )
-    db.delete_resume(resume_id)
+    if copies == "keep" and not preview["applied_copies"] and has_copies:
+        copies = "delete"
+    resume_delete.delete_resume_copies(record, keep_applied_copies=copies == "keep")
     return {"ok": True}
 
 

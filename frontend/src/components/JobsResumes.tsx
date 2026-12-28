@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ResumeDeletePreview,
   ResumeVersion,
   deleteResume,
   listResumes,
   makeMainResume,
+  resumeDeletePreview,
   resumeDownloadUrl,
   uploadResume,
 } from "../api";
@@ -26,6 +28,7 @@ export default function JobsResumes() {
   const [notice, setNotice] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [pending, setPending] = useState<{ version: ResumeVersion; preview: ResumeDeletePreview } | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   async function load() {
@@ -79,13 +82,25 @@ export default function JobsResumes() {
   }
 
   async function handleDelete(version: ResumeVersion) {
-    if (!window.confirm(`Delete ${version.original_name}?`)) {
+    setError("");
+    setNotice("");
+    try {
+      const preview = await resumeDeletePreview(version.id);
+      setPending({ version, preview });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not check where this resume text is stored");
+    }
+  }
+
+  async function confirmDelete(copies: "delete" | "keep") {
+    if (!pending) {
       return;
     }
     setError("");
     setNotice("");
     try {
-      await deleteResume(version.id);
+      await deleteResume(pending.version.id, copies);
+      setPending(null);
       setNotice("Resume deleted.");
       await load();
     } catch (err) {
@@ -98,6 +113,42 @@ export default function JobsResumes() {
       {loading ? <StatusMessage kind="loading" message="Loading resumes..." /> : null}
       {error ? <StatusMessage kind="error" message={error} /> : null}
       {notice ? <StatusMessage kind="notice" message={notice} /> : null}
+
+      {pending ? (
+        <div className="jobs-delete-preview">
+          <p>Delete {pending.version.original_name}? EDD fields stay either way.</p>
+          {pending.preview.pasted_text.length > 0 ? (
+            <p>
+              Pasted text:{" "}
+              {pending.preview.pasted_text.map((item) => `${item.company}, ${item.position}`).join("; ")}
+            </p>
+          ) : null}
+          {pending.preview.drafts.length > 0 ? (
+            <p>
+              Drafts: {pending.preview.drafts.map((item) => `${item.company}, ${item.position}`).join("; ")}
+            </p>
+          ) : null}
+          {pending.preview.applied_copies.length > 0 ? (
+            <p>
+              Applied copies:{" "}
+              {pending.preview.applied_copies.map((item) => `${item.company}, ${item.position}`).join("; ")}
+            </p>
+          ) : null}
+          <div className="jobs-actions">
+            <Button type="button" variant="danger" onClick={() => void confirmDelete("delete")}>
+              Delete all of it
+            </Button>
+            {pending.preview.applied_copies.length > 0 ? (
+              <Button type="button" variant="secondary" onClick={() => void confirmDelete("keep")}>
+                Keep the Applied copies
+              </Button>
+            ) : null}
+            <Button type="button" variant="secondary" onClick={() => setPending(null)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="jobs-upload">
         <Field id="resume-file" label="Resume file">

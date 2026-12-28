@@ -866,8 +866,20 @@ export function makeMainResume(id: string): Promise<void> {
   return jobsJson(`/api/jobs/resumes/${id}/main`, { method: "POST" });
 }
 
-export function deleteResume(id: string): Promise<void> {
-  return jobsJson(`/api/jobs/resumes/${id}`, { method: "DELETE" });
+export type ResumeDeletePreview = {
+  resume_id: string;
+  original_name: string;
+  pasted_text: { application_id: string; company: string; position: string; run_id: string; kind: string }[];
+  drafts: { application_id: string; company: string; position: string; item_id: string; kind: string }[];
+  applied_copies: { application_id: string; company: string; position: string }[];
+};
+
+export function resumeDeletePreview(id: string): Promise<ResumeDeletePreview> {
+  return jobsJson(`/api/jobs/resumes/${id}/delete-preview`);
+}
+
+export function deleteResume(id: string, copies: "delete" | "keep" = "delete"): Promise<void> {
+  return jobsJson(`/api/jobs/resumes/${id}?copies=${copies}`, { method: "DELETE" });
 }
 
 export function resumeDownloadUrl(id: string): string {

@@ -549,22 +549,32 @@ describe("jobs resumes", () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("larger than 10 MB");
   });
 
-  it("shows the applications that block a delete", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-    const { container } = await openResumes((url, method) => {
+  it("shows other copies before a resume is deleted", async () => {
+    const { container, calls } = await openResumes((url, method) => {
       if (url === "/api/jobs/resumes" && method === "GET") {
         return jsonResponse({ resumes });
       }
-      if (url === "/api/jobs/resumes/r2" && method === "DELETE") {
-        return jsonResponse(
-          { detail: "This resume version is used by: Northwind, Analyst. Choose another version for those applications first." },
-          409,
-        );
+      if (url === "/api/jobs/resumes/r2/delete-preview") {
+        return jsonResponse({
+          resume_id: "r2",
+          original_name: "resume-v2.pdf",
+          pasted_text: [{ application_id: "a1", company: "Northwind", position: "Analyst", run_id: "run1", kind: "research" }],
+          drafts: [{ application_id: "a1", company: "Northwind", position: "Analyst", item_id: "item1", kind: "cover_letter" }],
+          applied_copies: [{ application_id: "a1", company: "Northwind", position: "Analyst" }],
+        });
+      }
+      if (url === "/api/jobs/resumes/r2?copies=keep" && method === "DELETE") {
+        return jsonResponse({ ok: true });
       }
       return undefined;
     });
     await click(button(container, "Delete resume-v2.pdf"));
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Northwind, Analyst");
+    expect(container.textContent).toContain("Pasted text: Northwind, Analyst");
+    expect(container.textContent).toContain("Drafts: Northwind, Analyst");
+    expect(container.textContent).toContain("Applied copies: Northwind, Analyst");
+    expect(container.textContent).toContain("EDD fields stay either way.");
+    await click(button(container, "Keep the Applied copies"));
+    expect(calls.some((call) => call.method === "DELETE" && call.url === "/api/jobs/resumes/r2?copies=keep")).toBe(true);
   });
 });
 

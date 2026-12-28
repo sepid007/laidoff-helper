@@ -1620,6 +1620,32 @@ def delete_resume(resume_id: str) -> None:
         connection.execute("DELETE FROM jobs_resumes WHERE id = ?", (resume_id,))
 
 
+def unlink_resume(resume_id: str) -> None:
+    with connect() as connection:
+        connection.execute(
+            "UPDATE jobs_applications SET resume_id = NULL WHERE resume_id = ?",
+            (resume_id,),
+        )
+
+
+def clear_run_resume_text(run_id: str) -> None:
+    with connect() as connection:
+        connection.execute("UPDATE agent_runs SET resume_text = NULL WHERE id = ?", (run_id,))
+
+
+def delete_agent_item(item_id: str) -> None:
+    with connect() as connection:
+        connection.execute("DELETE FROM agent_items WHERE id = ?", (item_id,))
+
+
+def clear_applied_resume_text(application_id: str) -> None:
+    with connect() as connection:
+        connection.execute(
+            "UPDATE jobs_applied_copies SET resume_text = '' WHERE application_id = ?",
+            (application_id,),
+        )
+
+
 _ACTIVITY_FIELDS = ("company", "company_address", "person_contacted", "type_of_work", "result")
 
 
