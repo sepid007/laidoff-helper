@@ -1,29 +1,44 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import {
+  AgentStatus,
   CompanyPerson,
   JOB_STATUSES,
   JobApplication,
   JobApplicationDetail,
   JobApplicationInput,
   JobStatus,
+  PrepareResult,
+  PreparedFieldName,
   ResumeVersion,
   addPersonFollowUp,
   changeApplicationStatus,
   createApplication,
   deleteApplication,
+  getAgentStatus,
   getApplication,
   listApplications,
   listResumes,
   updateApplication,
 } from "../api";
+import JobsAgent from "./JobsAgent";
+import JobsPrepare from "./JobsPrepare";
 import Button from "./shared/Button";
 import Field from "./shared/Field";
+import StatusLabel from "./shared/StatusLabel";
 import StatusMessage from "./shared/StatusMessage";
+import Table from "./shared/Table";
 
 type Props = {
   openId?: string | null;
   onOpened?: () => void;
+  onOpenResumes?: () => void;
+  addRequest?: number;
+  prepareOpen?: boolean;
+  onPrepareOpenChange?: (open: boolean) => void;
+  onAddApplication?: () => void;
 };
+
+type Prepared = { runId: string; notFound: PreparedFieldName[] };
 
 type FormState = {
   company: string;
@@ -101,7 +116,19 @@ function label(application: JobApplication) {
   return `${application.company} ${application.position}`;
 }
 
-export default function JobsApplications({ openId = null, onOpened }: Props) {
+function emptyCell(value: string | null | undefined) {
+  return value ? value : <span className="table-empty">—</span>;
+}
+
+export default function JobsApplications({
+  openId = null,
+  onOpened,
+  onOpenResumes,
+  addRequest = 0,
+  prepareOpen = false,
+  onPrepareOpenChange,
+  onAddApplication,
+}: Props) {
   const [applications, setApplications] = useState<JobApplication[]>([]);
   const [resumes, setResumes] = useState<ResumeVersion[]>([]);
   const [loading, setLoading] = useState(true);
@@ -115,6 +142,20 @@ export default function JobsApplications({ openId = null, onOpened }: Props) {
   const [followUpFor, setFollowUpFor] = useState<string | null>(null);
   const [followUpChoice, setFollowUpChoice] = useState("");
   const [followUpOn, setFollowUpOn] = useState("");
+  const [agentStatus, setAgentStatus] = useState<AgentStatus | null>(null);
+  const [prepared, setPrepared] = useState<Prepared | null>(null);
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const preparePanelRef = useRef<HTMLElement | null>(null);
+  const lastAddRequest = useRef(0);
+
+  useEffect(() => {
+    if (!prepared || !formRef.current) {
+      return;
+    }
+    formRef.current.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    formRef.current.querySelector<HTMLInputElement>("#job-company")?.focus({ preventScroll: true });
+  }, [prepared]);
 
   async function loadList() {
     const [rows, versions] = await Promise.all([listApplications(), listResumes()]);
@@ -140,7 +181,50 @@ export default function JobsApplications({ openId = null, onOpened }: Props) {
 
   useEffect(() => {
     void load();
+    getAgentStatus()
+      .then(setAgentStatus)
+      .catch(() => setAgentStatus(null));
   }, []);
+
+  useEffect(() => {
+    if (addRequest > lastAddRequest.current) {
+      lastAddRequest.current = addRequest;
+      startAdd();
+    }
+  }, [addRequest]);
+
+  useEffect(() => {
+    if (!prepareOpen) {
+      return;
+    }
+    preparePanelRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus();
+  }, [prepareOpen]);
+
+  useEffect(() => {
+    if (!menuId && !prepareOpen) {
+      return;
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuId(null);
+        if (prepareOpen) {
+          onPrepareOpenChange?.(false);
+        }
+      }
+    }
+    function onPointer(event: MouseEvent) {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest(".row-menu")) {
+        setMenuId(null);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onPointer);
+    };
+  }, [menuId, prepareOpen, onPrepareOpenChange]);
 
   function showDetail(detail: JobApplicationDetail) {
     setSelected(detail);
@@ -163,13 +247,51 @@ export default function JobsApplications({ openId = null, onOpened }: Props) {
   function startAdd() {
     setNotice("");
     setEditing(null);
+    setPrepared(null);
     setForm(blankForm());
   }
 
   function startEdit(application: JobApplication) {
     setNotice("");
     setEditing(application);
+    setPrepared(null);
     setForm(formFrom(application));
+  }
+
+  function openPrepared(result: PrepareResult) {
+    setNotice("");
+    setError("");
+    setEditing(null);
+    onPrepareOpenChange?.(false);
+    const next = blankForm();
+    const notFound: PreparedFieldName[] = [];
+    for (const [name, value] of Object.entries(result.fields) as [PreparedFieldName, { value?: string | null; found: boolean }][]) {
+      next[name] = value.found ? value.value ?? "" : "";
+      if (!value.found) {
+        notFound.push(name);
+      }
+    }
+    setForm(next);
+    setPrepared({ runId: result.run.id, notFound });
+  }
+
+  function closeForm() {
+    setForm(null);
+    setEditing(null);
+    setPrepared(null);
+  }
+
+  function notFoundId(name: PreparedFieldName) {
+    return prepared?.notFound.includes(name) ? `job-${name}-not-found` : undefined;
+  }
+
+  function notFoundFlag(name: PreparedFieldName) {
+    const id = notFoundId(name);
+    return id ? (
+      <span id={id} className="jobs-missing agent-not-found">
+        Not found
+      </span>
+    ) : null;
   }
 
   function update(key: keyof FormState, value: string) {
@@ -240,12 +362,14 @@ export default function JobsApplications({ openId = null, onOpened }: Props) {
       } else {
         payload.status = form.status;
         payload.applied_on = showsDate ? form.applied_on : null;
+        if (prepared) {
+          payload.prepare_run_id = prepared.runId;
+        }
         await createApplication(payload);
         setNotice("Application saved.");
       }
       const editedId = editing?.id;
-      setForm(null);
-      setEditing(null);
+      closeForm();
       await loadList();
       if (editedId && selected?.id === editedId) {
         await openApplication(editedId);
@@ -343,106 +467,193 @@ export default function JobsApplications({ openId = null, onOpened }: Props) {
       {error ? <StatusMessage kind="error" message={error} /> : null}
       {notice ? <StatusMessage kind="notice" message={notice} /> : null}
 
-      <div className="jobs-layout">
+      <div className={selected ? "jobs-layout has-detail" : "jobs-layout"}>
         <div className="jobs-main">
-          <div className="jobs-actions">
-            <Button type="button" onClick={startAdd}>
-              Add application
-            </Button>
-          </div>
-
           {!loading && !error && applications.length === 0 ? (
-            <StatusMessage kind="empty" message="There are no applications yet." />
-          ) : null}
-
-          {applications.length > 0 ? (
-            <div className="jobs-table-wrap">
-              <table className="jobs-table">
-                <thead>
-                  <tr>
-                    <th>Company</th>
-                    <th>Position</th>
-                    <th>Status</th>
-                    <th>Date applied</th>
-                    <th>Resume</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {applications.map((application) => (
-                    <tr key={application.id}>
-                      <td data-label="Company">{application.company}</td>
-                      <td data-label="Position">{application.position}</td>
-                      <td data-label="Status">{application.status}</td>
-                      <td data-label="Date applied">{application.applied_on ?? ""}</td>
-                      <td data-label="Resume">{application.resume_name ?? ""}</td>
-                      <td className="jobs-row-actions" data-label="Actions">
-                        <Button type="button" variant="secondary" onClick={() => void openApplication(application.id)}>
-                          Open
-                          <span className="visually-hidden"> {label(application)}</span>
-                        </Button>
-                        <Button type="button" variant="secondary" onClick={() => startEdit(application)}>
-                          Edit
-                          <span className="visually-hidden"> {label(application)}</span>
-                        </Button>
-                        {application.status === "Saved" ? (
-                          <Button type="button" variant="danger" onClick={() => void handleDelete(application)}>
-                            Delete
-                          <span className="visually-hidden"> {label(application)}</span>
-                          </Button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="jobs-empty">
+              <p>No applications yet</p>
+              <div className="jobs-actions">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => (onAddApplication ? onAddApplication() : startAdd())}
+                >
+                  Add application
+                </Button>
+                <Button type="button" variant="primary" onClick={() => onPrepareOpenChange?.(true)}>
+                  Prepare with AI
+                </Button>
+              </div>
             </div>
           ) : null}
 
+          {applications.length > 0 ? (
+            <Table className="jobs-table jobs-applications-table" wrapClassName="jobs-table-wrap">
+              <thead>
+                <tr>
+                  <th>Company</th>
+                  <th>Position</th>
+                  <th>Status</th>
+                  <th>Date applied</th>
+                  <th>Resume</th>
+                  <th>
+                    <span className="visually-hidden">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {applications.map((application) => (
+                  <tr
+                    key={application.id}
+                    tabIndex={0}
+                    onClick={() => void openApplication(application.id)}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) {
+                        return;
+                      }
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        void openApplication(application.id);
+                      }
+                    }}
+                  >
+                    <td data-label="Company">
+                      <span className="company-cell">
+                        <span className="company-mark" aria-hidden="true">
+                          {application.company.trim().charAt(0).toUpperCase() || "?"}
+                        </span>
+                        <span className="company-name">{application.company}</span>
+                      </span>
+                    </td>
+                    <td data-label="Position">{application.position}</td>
+                    <td data-label="Status">
+                      <StatusLabel status={application.status} />
+                    </td>
+                    <td data-label="Date applied">{emptyCell(application.applied_on)}</td>
+                    <td data-label="Resume">{emptyCell(application.resume_name)}</td>
+                    <td className="jobs-row-actions" data-label="Actions">
+                      <div className="row-menu">
+                        <button
+                          type="button"
+                          className="row-menu-button"
+                          aria-haspopup="menu"
+                          aria-expanded={menuId === application.id}
+                          aria-label={`Actions for ${label(application)}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setMenuId((current) => (current === application.id ? null : application.id));
+                          }}
+                        >
+                          ⋯
+                        </button>
+                        {menuId === application.id ? (
+                          <div className="row-menu-list" role="menu">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setMenuId(null);
+                                startEdit(application);
+                              }}
+                            >
+                              Edit
+                              <span className="visually-hidden"> {label(application)}</span>
+                            </button>
+                            {application.status === "Saved" ? (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="row-menu-delete"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setMenuId(null);
+                                  void handleDelete(application);
+                                }}
+                              >
+                                Delete
+                                <span className="visually-hidden"> {label(application)}</span>
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          ) : null}
+
           {form ? (
-            <form className="jobs-form" onSubmit={(event) => void handleSave(event)}>
-              <h3>{editing ? "Edit application" : "Add application"}</h3>
+            <form ref={formRef} className="jobs-form" onSubmit={(event) => void handleSave(event)}>
+              <h3>{editing ? "Edit application" : prepared ? "Check the prepared application" : "Add application"}</h3>
+              {prepared ? (
+                <p className="hint jobs-wide">Check these fields. Nothing is saved until you confirm.</p>
+              ) : null}
               <Field id="job-company" label="Company">
-                <input id="job-company" value={form.company} onChange={(event) => update("company", event.target.value)} />
+                <input
+                  id="job-company"
+                  value={form.company}
+                  aria-describedby={notFoundId("company")}
+                  onChange={(event) => update("company", event.target.value)}
+                />
+                {notFoundFlag("company")}
               </Field>
               <Field id="job-position" label="Position">
                 <input
                   id="job-position"
                   value={form.position}
+                  aria-describedby={notFoundId("position")}
                   onChange={(event) => update("position", event.target.value)}
                 />
+                {notFoundFlag("position")}
               </Field>
               <Field id="job-company-address" label="Company address">
                 <input
                   id="job-company-address"
                   value={form.company_address}
+                  aria-describedby={notFoundId("company_address")}
                   onChange={(event) => update("company_address", event.target.value)}
                 />
+                {notFoundFlag("company_address")}
               </Field>
               <Field id="job-type-of-work" label="Type of work">
                 <input
                   id="job-type-of-work"
                   value={form.type_of_work}
+                  aria-describedby={notFoundId("type_of_work")}
                   onChange={(event) => update("type_of_work", event.target.value)}
                 />
+                {notFoundFlag("type_of_work")}
               </Field>
               <Field id="job-id" label="Job ID (optional)">
-                <input id="job-id" value={form.job_id} onChange={(event) => update("job_id", event.target.value)} />
+                <input
+                  id="job-id"
+                  value={form.job_id}
+                  aria-describedby={notFoundId("job_id")}
+                  onChange={(event) => update("job_id", event.target.value)}
+                />
+                {notFoundFlag("job_id")}
               </Field>
               <Field id="job-found-at" label="Where I found it">
                 <input
                   id="job-found-at"
                   value={form.found_at}
+                  aria-describedby={notFoundId("found_at")}
                   onChange={(event) => update("found_at", event.target.value)}
                 />
+                {notFoundFlag("found_at")}
               </Field>
               <Field id="job-link" label="Link">
                 <input
                   id="job-link"
                   type="url"
                   value={form.link}
+                  aria-describedby={notFoundId("link")}
                   onChange={(event) => update("link", event.target.value)}
                 />
+                {notFoundFlag("link")}
               </Field>
               <Field id="job-person-contacted" label="Person contacted">
                 <input
@@ -497,8 +708,10 @@ export default function JobsApplications({ openId = null, onOpened }: Props) {
                     id="job-description"
                     rows={10}
                     value={form.description}
+                    aria-describedby={notFoundId("description")}
                     onChange={(event) => update("description", event.target.value)}
                   />
+                  {notFoundFlag("description")}
                 </Field>
               </div>
               <div className="jobs-wide">
@@ -507,16 +720,9 @@ export default function JobsApplications({ openId = null, onOpened }: Props) {
                 </Field>
               </div>
               <div className="jobs-actions jobs-wide">
-                <Button type="submit">Save application</Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    setForm(null);
-                    setEditing(null);
-                  }}
-                >
-                  Cancel
+                <Button type="submit">{prepared ? "Confirm and save" : "Save application"}</Button>
+                <Button type="button" variant="secondary" onClick={closeForm}>
+                  {prepared ? "Discard" : "Cancel"}
                 </Button>
               </div>
             </form>
@@ -589,6 +795,19 @@ export default function JobsApplications({ openId = null, onOpened }: Props) {
             ) : (
               <p className="hint">No job description saved.</p>
             )}
+
+            {agentStatus ? (
+              <JobsPrepare
+                key={selected.id}
+                status={agentStatus}
+                application={selected}
+                onSaved={async () => {
+                  setNotice("Application updated.");
+                  await loadList();
+                  await openApplication(selected.id);
+                }}
+              />
+            ) : null}
 
             <div className="jobs-status-change">
               <h4>Change status</h4>
@@ -709,9 +928,37 @@ export default function JobsApplications({ openId = null, onOpened }: Props) {
                 </ul>
               )}
             </div>
+
+            {agentStatus ? (
+              <JobsAgent
+                key={`${selected.id}-${selected.history.length}`}
+                application={selected}
+                resumes={resumes}
+                status={agentStatus}
+                onOpenResumes={onOpenResumes}
+              />
+            ) : null}
           </div>
         ) : null}
       </div>
+
+      {agentStatus ? (
+        <aside
+          ref={preparePanelRef}
+          className="jobs-prepare-panel"
+          hidden={!prepareOpen}
+          aria-hidden={!prepareOpen}
+          aria-label="Prepare with AI"
+        >
+          <div className="jobs-prepare-panel-header">
+            <h3>Prepare with AI</h3>
+            <Button type="button" variant="secondary" onClick={() => onPrepareOpenChange?.(false)}>
+              Close
+            </Button>
+          </div>
+          <JobsPrepare status={agentStatus} onFields={openPrepared} />
+        </aside>
+      ) : null}
     </div>
   );
 }

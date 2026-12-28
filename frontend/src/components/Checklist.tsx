@@ -9,8 +9,9 @@ import {
 } from "../api";
 import Button from "./shared/Button";
 import Field from "./shared/Field";
-import Panel from "./shared/Panel";
+import PageHeader from "./shared/PageHeader";
 import StatusMessage from "./shared/StatusMessage";
+import Table from "./shared/Table";
 
 const STATUS_LABELS: Record<ChecklistTask["status"], string> = {
   not_started: "Not started",
@@ -176,8 +177,11 @@ export default function Checklist() {
   }
 
   return (
-    <Panel id="checklist" title="First-week checklist" className="checklist-panel">
-      <p className="hint">Type a task in the top row and press Enter.</p>
+    <div id="checklist" className="checklist-section">
+      <PageHeader
+        title="First-week checklist"
+        description="Type a task in the top row and press Enter."
+      />
       {loading ? <StatusMessage kind="loading" message="Loading checklist..." /> : null}
       {busy ? <StatusMessage kind="loading" message="Saving checklist..." /> : null}
       {restriction ? (
@@ -201,8 +205,7 @@ export default function Checklist() {
       {!loading && !loadFailed && tasks.length === 0 ? (
         <StatusMessage kind="empty" message="No tasks yet." />
       ) : null}
-      <div className="checklist-grid-wrap">
-      <table className="checklist-grid">
+      <Table className="checklist-grid" wrapClassName="checklist-grid-wrap">
         <thead>
           <tr>
             <th scope="col">Task</th>
@@ -214,7 +217,7 @@ export default function Checklist() {
         </thead>
         <tbody>
           <tr className="entry-row">
-            <td>
+            <td data-label="Task">
               <Field id="task-title" label="New task">
               <input
                 id="task-title"
@@ -226,17 +229,17 @@ export default function Checklist() {
               />
               </Field>
             </td>
-            <td>Not started</td>
-            <td />
-            <td />
-            <td />
+            <td data-label="Status">Not started</td>
+            <td data-label="Last changed" />
+            <td data-label="Notes" />
+            <td data-label="Actions" />
           </tr>
           {tasks.map((task) => (
             <tr key={task.id} className={task.status === "done" ? "task-row task-row-done" : "task-row"}>
-              <td>
+              <td data-label="Task">
                 <span className={task.status === "done" ? "task-done" : undefined}>{task.title}</span>
               </td>
-              <td>
+              <td data-label="Status">
                 <select
                   aria-label={`Status for ${task.title}`}
                   value={task.status}
@@ -251,8 +254,8 @@ export default function Checklist() {
                   ))}
                 </select>
               </td>
-              <td className="last-changed">{formatChangedDate(task.updated_at)}</td>
-              <td className="notes-cell">
+              <td className="last-changed" data-label="Last changed">{formatChangedDate(task.updated_at)}</td>
+              <td className="notes-cell" data-label="Notes">
                 {(task.notes ?? []).length > 0 ? (
                   <ul className="note-list">
                     {(task.notes ?? []).map((note) => (
@@ -280,7 +283,7 @@ export default function Checklist() {
                   />
                 </div>
               </td>
-              <td>
+              <td data-label="Actions">
                 {task.origin === "custom" ? (
                   <Button
                     type="button"
@@ -294,8 +297,7 @@ export default function Checklist() {
             </tr>
           ))}
         </tbody>
-      </table>
-      </div>
-    </Panel>
+      </Table>
+    </div>
   );
 }

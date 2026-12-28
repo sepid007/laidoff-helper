@@ -11,6 +11,26 @@
   --nav-text: #1f2024;
   --nav-border: #e6e7ea;
   --nav-hover: #f4f5f6;
+  --ink: #1f2024;
+  --ink-hover: #2c2d33;
+  --text-muted: #8a8f98;
+  --line: #e6e7ea;
+  --surface: #ffffff;
+  --row-hover: #f4f5f6;
+  --accent: #dde3ff;
+  --radius: 10px;
+  --status-gray-bg: #f4f5f6;
+  --status-gray-text: #5c616a;
+  --status-blue-bg: #e8f1ff;
+  --status-blue-text: #1d4f91;
+  --status-purple-bg: #f3e8ff;
+  --status-purple-text: #6b21a8;
+  --status-green-bg: #e8f8ee;
+  --status-green-text: #17663a;
+  --status-red-bg: #fdecec;
+  --status-red-text: #b42318;
+  --status-amber-bg: #fff4e5;
+  --status-amber-text: #9a5b00;
   color: var(--text);
   background: var(--page-bg);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
@@ -759,18 +779,6 @@ li {
   }
 }
 
-.money-section {
-  display: grid;
-  gap: 1rem;
-  min-width: 0;
-}
-
-.money-results,
-.money-actions {
-  display: grid;
-  gap: 0.75rem;
-}
-
 .money-check {
   display: flex;
   align-items: center;
@@ -784,132 +792,11 @@ li {
   margin: 0;
 }
 
-.money-section form,
-.money-section li {
-  min-width: 0;
-}
-
-@media (min-width: 1440px) {
-  .money-results {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .money-actions {
-    grid-template-columns: max-content max-content;
-  }
-}
-
-@media (max-width: 375px) {
-  .money-section .button,
-  .money-actions .button {
-    width: 100%;
-  }
-}
-
-.people-section {
-  display: grid;
-  gap: 1rem;
-  min-width: 0;
-}
-
-.people-toolbar,
-.people-tabs,
-.people-actions,
-.people-row-actions,
-.people-form,
-.people-detail,
-.people-follow-up,
-.people-follow-up-choices {
-  display: grid;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
-.people-tabs,
 .people-actions,
 .people-row-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-.people-table-wrap {
-  overflow-x: auto;
-}
-
-.people-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.people-table th,
-.people-table td {
-  padding: 0.6rem 0.5rem;
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-  vertical-align: top;
-}
-
-.people-table a {
-  color: var(--primary);
-}
-
-.people-history ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.people-history li {
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--border);
-}
-
-@media (min-width: 1440px) {
-  .people-form {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .people-form h3,
-  .people-form .people-actions,
-  .people-form .people-follow-up-choices,
-  .people-form .button[type="submit"] {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 375px) {
-  .people-section .button,
-  .people-tabs .button,
-  .people-actions .button,
-  .people-row-actions .button {
-    width: 100%;
-  }
-
-  .people-table,
-  .people-table thead,
-  .people-table tbody,
-  .people-table th,
-  .people-table td,
-  .people-table tr {
-    display: block;
-  }
-
-  .people-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-  }
-
-  .people-table td::before {
-    content: attr(data-label);
-    display: block;
-    margin-bottom: 0.2rem;
-    color: var(--muted);
-    font-size: 0.85rem;
-    font-weight: 600;
-  }
 }
 
 .jobs-section,
@@ -929,7 +816,7 @@ li {
 }
 
 .jobs-section {
-  gap: 1rem;
+  gap: 0.7rem;
 }
 
 .jobs-tabs,
@@ -974,6 +861,459 @@ li {
   display: inline-flex;
   align-items: center;
   text-decoration: none;
+}
+
+html:has(#jobs:not([hidden])),
+body:has(#jobs:not([hidden])),
+#root:has(#jobs:not([hidden])) {
+  background: var(--surface);
+}
+
+body:has(#jobs:not([hidden])) {
+  min-height: 100vh;
+}
+
+main:has(#jobs:not([hidden])) {
+  max-width: 1280px;
+  background: var(--surface);
+}
+
+main:has(#jobs:not([hidden])) .page-header {
+  display: none;
+}
+
+.jobs-section {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0.5rem 0 0;
+  color: var(--ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+.page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+}
+
+.page-title h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.page-title-description {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.page-title-actions,
+.jobs-empty .jobs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.jobs-section .button,
+.jobs-section button.button,
+.jobs-section a.button {
+  margin-top: 0;
+  padding: 0.45rem 0.8rem;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.jobs-section .button.primary,
+.jobs-section button.primary,
+.jobs-section .button.secondary,
+.jobs-section button.secondary,
+.jobs-section a.button.secondary,
+.jobs-section .button.danger,
+.jobs-section button.danger {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.jobs-section .button.primary:hover:not(:disabled),
+.jobs-section button.primary:hover:not(:disabled),
+.jobs-section .button.secondary:hover:not(:disabled),
+.jobs-section button.secondary:hover:not(:disabled),
+.jobs-section a.button.secondary:hover,
+.jobs-section .button.danger:hover:not(:disabled),
+.jobs-section button.danger:hover:not(:disabled) {
+  background: var(--row-hover);
+  color: var(--ink);
+}
+
+.page-title-actions .button.primary,
+.jobs-empty .button.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
+}
+
+.page-title-actions .button.primary:hover:not(:disabled),
+.jobs-empty .button.primary:hover:not(:disabled) {
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
+  color: #ffffff;
+}
+
+.jobs-section :focus,
+.jobs-section :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.15rem;
+  margin-top: 0.15rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs .tab {
+  margin: 0 0 -1px;
+  padding: 0.55rem 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.tabs .tab:hover:not(:disabled) {
+  background: transparent;
+  color: var(--ink);
+}
+
+.tabs .tab[aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+  font-weight: 600;
+}
+
+.jobs-empty {
+  display: grid;
+  gap: 0.85rem;
+  justify-items: start;
+  padding: 2rem 0;
+}
+
+.jobs-empty p {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.data-table-wrap,
+.jobs-section .jobs-table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.data-table,
+.jobs-section .jobs-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+}
+
+.jobs-section .jobs-table th,
+.jobs-section .jobs-table td {
+  height: 52px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+  box-sizing: border-box;
+}
+
+.jobs-section .jobs-table th {
+  height: 40px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.jobs-section .jobs-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.jobs-applications-table td:nth-child(2),
+.jobs-applications-table td:nth-child(4),
+.jobs-applications-table td:nth-child(5) {
+  color: var(--text-muted);
+}
+
+@media (min-width: 768px) {
+  .jobs-applications-table {
+    table-layout: fixed;
+  }
+
+  .jobs-applications-table th:nth-child(1),
+  .jobs-applications-table td:nth-child(1) {
+    width: 22%;
+  }
+
+  .jobs-applications-table th:nth-child(2),
+  .jobs-applications-table td:nth-child(2) {
+    width: 32%;
+  }
+
+  .jobs-applications-table th:nth-child(3),
+  .jobs-applications-table td:nth-child(3) {
+    width: 13%;
+  }
+
+  .jobs-applications-table th:nth-child(4),
+  .jobs-applications-table td:nth-child(4) {
+    width: 14%;
+  }
+
+  .jobs-applications-table th:nth-child(5),
+  .jobs-applications-table td:nth-child(5) {
+    width: 15%;
+  }
+
+  .jobs-applications-table th:nth-child(6),
+  .jobs-applications-table td:nth-child(6) {
+    width: 48px;
+  }
+}
+
+.jobs-applications-table tbody tr {
+  cursor: pointer;
+}
+
+.jobs-applications-table tbody tr:hover,
+.jobs-section .jobs-table tbody tr:hover {
+  background: var(--row-hover);
+}
+
+.company-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.company-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--row-hover);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+
+.company-name {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.table-empty {
+  color: var(--text-muted);
+}
+
+.status-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.45rem;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.status-label-gray {
+  background: var(--status-gray-bg);
+  color: var(--status-gray-text);
+}
+
+.status-label-blue {
+  background: var(--status-blue-bg);
+  color: var(--status-blue-text);
+}
+
+.status-label-purple {
+  background: var(--status-purple-bg);
+  color: var(--status-purple-text);
+}
+
+.status-label-green {
+  background: var(--status-green-bg);
+  color: var(--status-green-text);
+}
+
+.status-label-red {
+  background: var(--status-red-bg);
+  color: var(--status-red-text);
+}
+
+.status-label-amber {
+  background: var(--status-amber-bg);
+  color: var(--status-amber-text);
+}
+
+.jobs-section td.jobs-row-actions {
+  display: table-cell;
+  vertical-align: middle;
+}
+
+.jobs-applications-table .jobs-row-actions {
+  width: 48px;
+  text-align: right;
+}
+
+.jobs-section td.jobs-row-actions .button,
+.jobs-section td.jobs-row-actions a.button {
+  margin: 0.15rem 0.15rem 0.15rem 0;
+}
+
+.row-menu {
+  position: relative;
+  display: inline-flex;
+  justify-content: flex-end;
+}
+
+.row-menu-button {
+  margin: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.row-menu-button:hover:not(:disabled) {
+  background: var(--line);
+}
+
+.row-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 5;
+  display: grid;
+  min-width: 8.5rem;
+  padding: 0.35rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.row-menu-list button {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.row-menu-list button:hover:not(:disabled) {
+  background: var(--row-hover);
+}
+
+.row-menu-list .row-menu-delete,
+.row-menu-list .row-menu-delete:hover:not(:disabled) {
+  color: var(--status-red-text);
+  background: transparent;
+}
+
+.row-menu-list .row-menu-delete:hover:not(:disabled) {
+  background: var(--status-red-bg);
+}
+
+.jobs-prepare-panel {
+  position: fixed;
+  top: 64px;
+  right: 0;
+  z-index: 15;
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  width: min(420px, 100%);
+  height: calc(100vh - 64px);
+  padding: 1.25rem;
+  overflow: auto;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+}
+
+.jobs-prepare-panel[hidden] {
+  display: none;
+}
+
+.jobs-prepare-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.jobs-prepare-panel-header h3,
+.jobs-prepare-panel .agent-prepare h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.jobs-prepare-panel .agent-prepare {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.jobs-section .jobs-detail,
+.jobs-section .jobs-form,
+.jobs-section .agent-panel,
+.jobs-section .agent-card,
+.jobs-section .agent-prepare {
+  border-color: var(--line);
+}
+
+.jobs-section a {
+  color: var(--ink);
+}
+
+.jobs-section .hint {
+  color: var(--text-muted);
 }
 
 .jobs-detail {
@@ -1090,8 +1430,189 @@ li {
   padding: 0.2rem 0;
 }
 
+.agent-prepare,
+.agent-panel,
+.agent-section,
+.agent-controls,
+.agent-progress,
+.agent-confirm,
+.agent-card,
+.agent-editor,
+.agent-differences {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.agent-prepare {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.agent-prepare h3,
+.agent-prepare h4,
+.agent-panel h4,
+.agent-panel h5,
+.agent-panel h6 {
+  margin: 0;
+}
+
+.agent-panel h5 {
+  font-size: 1rem;
+}
+
+.agent-panel h6 {
+  font-size: 0.95rem;
+}
+
+.agent-panel {
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.agent-panel p,
+.agent-prepare p {
+  margin: 0;
+}
+
+.agent-panel a,
+.agent-prepare a {
+  color: var(--primary);
+}
+
+.agent-panel a.button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.agent-card,
+.agent-progress,
+.agent-confirm {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow-wrap: break-word;
+}
+
+.agent-confirm {
+  border-color: var(--primary);
+}
+
+.agent-grid,
+.agent-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.agent-draft {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #f8fafc;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.agent-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.agent-list li {
+  overflow-wrap: break-word;
+}
+
+.agent-quote {
+  margin: 0.35rem 0 0;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-left: 3px solid var(--primary);
+  color: var(--muted);
+  font-style: italic;
+  overflow-wrap: break-word;
+}
+
+.agent-state {
+  font-weight: 600;
+}
+
+.agent-state-failed {
+  color: var(--danger);
+}
+
+.agent-tag {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.agent-not-found {
+  justify-self: start;
+}
+
+.agent-diff-value {
+  max-height: 10rem;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.agent-runs,
+.agent-steps ol {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-runs > li {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.agent-steps {
+  display: grid;
+  gap: 0.5rem;
+  overflow-wrap: break-word;
+}
+
+.agent-steps time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 375px) {
+  .agent-panel .button,
+  .agent-prepare .button {
+    width: 100%;
+  }
+}
+
+.jobs-section .jobs-table-wrap,
+.jobs-section .data-table-wrap,
+.jobs-section .jobs-applications-table {
+  width: 100%;
+}
+
+.company-name {
+  white-space: nowrap;
+}
+
 @media (min-width: 1440px) {
-  .jobs-layout {
+  .jobs-layout.has-detail {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     align-items: start;
   }
@@ -1106,46 +1627,2138 @@ li {
   }
 }
 
-@media (max-width: 375px) {
-  .jobs-section .button,
-  .jobs-tabs .button,
-  .jobs-actions .button,
-  .jobs-row-actions .button {
+@media (max-width: 767px) {
+  .page-title-actions,
+  .jobs-empty .jobs-actions {
     width: 100%;
   }
 
-  .jobs-table,
-  .jobs-table thead,
-  .jobs-table tbody,
-  .jobs-table th,
-  .jobs-table td,
-  .jobs-table tr {
+  .page-title-actions .button,
+  .jobs-empty .jobs-actions .button {
+    flex: 1 1 auto;
+  }
+
+  .jobs-applications-table,
+  .jobs-applications-table thead,
+  .jobs-applications-table tbody,
+  .jobs-applications-table th,
+  .jobs-applications-table td,
+  .jobs-applications-table tr {
     display: block;
   }
 
-  .jobs-table thead {
+  .jobs-applications-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
   }
 
-  .jobs-table tbody tr {
-    padding: 0.5rem 0;
-    border-bottom: 2px solid var(--muted);
+  .data-table-wrap:has(.jobs-applications-table) {
+    border: 0;
+    background: transparent;
+    overflow: visible;
   }
 
-  .jobs-table td::before {
+  .jobs-applications-table tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .jobs-applications-table tbody tr {
+    position: relative;
+    padding: 0.9rem 2.5rem 0.9rem 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .jobs-section .jobs-applications-table td {
+    height: auto;
+    padding: 0.2rem 0;
+    border-bottom: 0;
+  }
+
+  .jobs-applications-table td::before {
     content: attr(data-label);
     display: block;
-    margin-bottom: 0.2rem;
-    color: var(--muted);
-    font-size: 0.85rem;
-    font-weight: 600;
+    margin-bottom: 0.15rem;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .jobs-applications-table td[data-label="Company"]::before,
+  .jobs-applications-table td[data-label="Actions"]::before {
+    display: none;
+  }
+
+  .jobs-section .jobs-applications-table td.jobs-row-actions {
+    display: block;
+    position: absolute;
+    top: 0.7rem;
+    right: 0.55rem;
+    width: auto;
+    padding: 0;
   }
 
   .jobs-facts {
     grid-template-columns: 1fr;
+  }
+
+  .jobs-prepare-panel {
+    width: 100%;
+  }
+}
+
+html:has(main.profile-page),
+body:has(main.profile-page),
+#root:has(main.profile-page) {
+  background: var(--surface);
+}
+
+body:has(main.profile-page) {
+  min-height: 100vh;
+}
+
+main.profile-page {
+  max-width: 1280px;
+  background: var(--surface);
+}
+
+main.profile-page .page-header {
+  display: none;
+}
+
+.profile-section {
+  display: grid;
+  gap: 1.25rem;
+  padding: 0.5rem 0 0;
+  color: var(--ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+.profile-section .page-title-description {
+  white-space: normal;
+}
+
+.profile-section .page-title-actions .button.secondary,
+main.profile-page .page-main > .button.secondary {
+  margin-top: 0;
+  padding: 0.45rem 0.8rem;
+  border-radius: 8px;
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.profile-section .page-title-actions .button.secondary:hover:not(:disabled),
+main.profile-page .page-main > .button.secondary:hover:not(:disabled) {
+  background: var(--row-hover);
+  color: var(--ink);
+}
+
+.profile-form {
+  display: grid;
+  gap: 0.15rem;
+  max-width: 40rem;
+}
+
+.profile-section .field label,
+.profile-form label {
+  margin: 0.85rem 0 0.35rem;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.profile-form input,
+.profile-form textarea {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.profile-form .hint,
+.profile-section .hint {
+  margin: 0.45rem 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.profile-form .button.primary,
+.profile-form button.primary {
+  justify-self: start;
+  margin-top: 1.1rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 8px;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.profile-form .button.primary:hover:not(:disabled),
+.profile-form button.primary:hover:not(:disabled) {
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
+  color: #ffffff;
+}
+
+.profile-section p {
+  margin: 0.35rem 0 0;
+  color: var(--ink);
+}
+
+.profile-section .status-message,
+.profile-section .status-error,
+.profile-section .error {
+  margin: 0.75rem 0 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--row-hover);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.profile-section .status-error,
+.profile-section .error {
+  background: var(--status-red-bg);
+  border-color: var(--line);
+  color: var(--status-red-text);
+}
+
+.profile-section :focus,
+.profile-section :focus-visible,
+main.profile-page .page-main > .button:focus,
+main.profile-page .page-main > .button:focus-visible,
+.profile-form input:focus,
+.profile-form textarea:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .profile-section .page-title-actions,
+  .profile-section .page-title-actions .button {
+    width: 100%;
+  }
+
+  .profile-form {
+    max-width: none;
+  }
+}
+
+html:has(main.files-page),
+body:has(main.files-page),
+#root:has(main.files-page) {
+  background: var(--surface);
+}
+
+body:has(main.files-page) {
+  min-height: 100vh;
+}
+
+main.files-page {
+  max-width: 1280px;
+  background: var(--surface);
+}
+
+main.files-page .page-header {
+  display: none;
+}
+
+.files-section {
+  display: grid;
+  gap: 1.1rem;
+  padding: 0.5rem 0 0;
+  color: var(--ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+.files-section .page-title-description {
+  white-space: normal;
+}
+
+.files-section .files-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: end;
+  max-width: 44rem;
+}
+
+.files-section .files-form .field {
+  flex: 1 1 16rem;
+}
+
+.files-section .files-form .field label {
+  margin: 0 0 0.35rem;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.files-section .files-form input[type="file"] {
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.files-section .files-form .button.primary,
+.files-section .files-form button.primary {
+  margin-top: 0;
+  padding: 0.45rem 0.8rem;
+  border-radius: 8px;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.files-section .files-form .button.primary:hover:not(:disabled),
+.files-section .files-form button.primary:hover:not(:disabled) {
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
+  color: #ffffff;
+}
+
+.files-section .files-table-wrap,
+.files-section .data-table-wrap {
+  width: 100%;
+}
+
+.files-section .files-table th,
+.files-section .files-table td,
+.files-section .data-table th,
+.files-section .data-table td {
+  height: 52px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+  box-sizing: border-box;
+}
+
+.files-section .files-table th,
+.files-section .data-table th {
+  height: 40px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.files-section .files-table tbody tr:last-child td,
+.files-section .data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.files-section .files-table tbody tr:hover,
+.files-section .data-table tbody tr:hover {
+  background: var(--row-hover);
+}
+
+.files-section .files-table a,
+.files-section .data-table a {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.files-section .files-table td:nth-child(2) {
+  color: var(--text-muted);
+}
+
+.files-section .files-row-actions {
+  width: 7.5rem;
+  text-align: right;
+}
+
+.files-section .files-row-actions .button.secondary,
+.files-section .files-row-actions button.secondary,
+.files-section .status-message .button.secondary {
+  margin: 0;
+  padding: 0.35rem 0.7rem;
+  border-radius: 8px;
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--status-red-text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.files-section .status-message .button.secondary {
+  color: var(--ink);
+}
+
+.files-section .files-row-actions .button.secondary:hover:not(:disabled),
+.files-section .files-row-actions button.secondary:hover:not(:disabled) {
+  background: var(--status-red-bg);
+  color: var(--status-red-text);
+}
+
+.files-section .status-message,
+.files-section .status-error,
+.files-section .error {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--row-hover);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.files-section .status-error,
+.files-section .error {
+  background: var(--status-red-bg);
+  border-color: var(--line);
+  color: var(--status-red-text);
+}
+
+.files-section .status-empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.files-section :focus,
+.files-section :focus-visible,
+.files-section input:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .files-section .files-form,
+  .files-section .files-form .field,
+  .files-section .files-form .button {
+    width: 100%;
+  }
+
+  .files-section .files-table,
+  .files-section .files-table thead,
+  .files-section .files-table tbody,
+  .files-section .files-table th,
+  .files-section .files-table td,
+  .files-section .files-table tr {
+    display: block;
+  }
+
+  .files-section .files-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .files-section .files-table-wrap {
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .files-section .files-table tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .files-section .files-table tbody tr {
+    padding: 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .files-section .files-table td {
+    height: auto;
+    padding: 0.2rem 0;
+    border-bottom: 0;
+  }
+
+  .files-section .files-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.15rem;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .files-section .files-table td[data-label="Actions"]::before {
+    display: none;
+  }
+
+  .files-section .files-row-actions {
+    width: auto;
+    text-align: left;
+    padding-top: 0.45rem;
+  }
+}
+
+html:has(main.checklist-page),
+body:has(main.checklist-page),
+#root:has(main.checklist-page) {
+  background: var(--surface);
+}
+
+body:has(main.checklist-page) {
+  min-height: 100vh;
+}
+
+main.checklist-page {
+  max-width: 1280px;
+  background: var(--surface);
+}
+
+main.checklist-page .page-header {
+  display: none;
+}
+
+.checklist-section {
+  display: grid;
+  gap: 1.1rem;
+  padding: 0.5rem 0 0;
+  color: var(--ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+.checklist-section .page-title-description {
+  white-space: normal;
+}
+
+.checklist-section .checklist-grid-wrap,
+.checklist-section .data-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.checklist-section .checklist-grid {
+  width: 100%;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.checklist-section .checklist-grid th,
+.checklist-section .checklist-grid td {
+  min-height: 52px;
+  height: auto;
+  padding: 0.7rem 16px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  box-sizing: border-box;
+  background: transparent;
+}
+
+.checklist-section .checklist-grid th {
+  height: 40px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.checklist-section .checklist-grid tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.checklist-section .checklist-grid tbody tr:hover {
+  background: var(--row-hover);
+}
+
+.checklist-section .entry-row td {
+  background: transparent;
+}
+
+.checklist-section .entry-row .field label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.checklist-section .entry-row td[data-label="Status"] {
+  color: var(--text-muted);
+}
+
+.checklist-section .entry-row input,
+.checklist-section .note-input,
+.checklist-section .checklist-grid select {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.checklist-section .note-input::placeholder,
+.checklist-section .entry-row input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.checklist-section .task-row td:first-child {
+  font-weight: 500;
+}
+
+.checklist-section .task-row-done {
+  background: transparent;
+}
+
+.checklist-section .task-done {
+  color: var(--text-muted);
+}
+
+.checklist-section .last-changed {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.checklist-section .notes-cell .status-empty {
+  margin: 0 0 0.4rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.checklist-section .note-list {
+  margin: 0 0 0.45rem;
+  padding-left: 1.1rem;
+  color: var(--ink);
+}
+
+.checklist-section .checklist-grid button.danger,
+.checklist-section .checklist-grid .button.danger {
+  margin: 0;
+  padding: 0.35rem 0.7rem;
+  border-radius: 8px;
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--status-red-text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.checklist-section .checklist-grid button.danger:hover:not(:disabled),
+.checklist-section .checklist-grid .button.danger:hover:not(:disabled) {
+  background: var(--status-red-bg);
+  color: var(--status-red-text);
+}
+
+.checklist-section .status-message .button.secondary {
+  margin: 0.5rem 0 0;
+  padding: 0.35rem 0.7rem;
+  border-radius: 8px;
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.checklist-section .status-message,
+.checklist-section .status-error,
+.checklist-section .status-restriction,
+.checklist-section .error,
+.checklist-section .restriction,
+.checklist-section .checklist-error,
+.checklist-section .checklist-notice {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--row-hover);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.checklist-section .status-error,
+.checklist-section .error,
+.checklist-section .checklist-error,
+.checklist-section .status-restriction,
+.checklist-section .restriction {
+  background: var(--status-red-bg);
+  border-color: var(--line);
+  color: var(--status-red-text);
+}
+
+.checklist-section .checklist-notice,
+.checklist-section .status-notice {
+  background: var(--status-green-bg);
+  border-color: var(--line);
+  color: var(--status-green-text);
+}
+
+.checklist-section .status-empty,
+.checklist-section .notes-cell .status-empty {
+  margin: 0 0 0.4rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.checklist-section :focus,
+.checklist-section :focus-visible,
+.checklist-section input:focus,
+.checklist-section select:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .checklist-section .checklist-grid,
+  .checklist-section .checklist-grid thead,
+  .checklist-section .checklist-grid tbody,
+  .checklist-section .checklist-grid th,
+  .checklist-section .checklist-grid td,
+  .checklist-section .checklist-grid tr {
+    display: block;
+  }
+
+  .checklist-section .checklist-grid thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .checklist-section .checklist-grid-wrap,
+  .checklist-section .data-table-wrap {
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .checklist-section .checklist-grid tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .checklist-section .checklist-grid tbody tr {
+    padding: 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .checklist-section .checklist-grid td {
+    height: auto;
+    min-height: 0;
+    padding: 0.25rem 0;
+    border-bottom: 0;
+  }
+
+  .checklist-section .checklist-grid td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.15rem;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .checklist-section .entry-row td:empty,
+  .checklist-section .checklist-grid td[data-label="Actions"]:not(:has(.button)) {
+    display: none;
+  }
+
+  .checklist-section .entry-row td[data-label="Last changed"]::before,
+  .checklist-section .entry-row td[data-label="Notes"]::before,
+  .checklist-section .entry-row td[data-label="Actions"]::before,
+  .checklist-section .checklist-grid td[data-label="Actions"]::before {
+    display: none;
+  }
+}
+
+html:has(main.journals-page),
+body:has(main.journals-page),
+#root:has(main.journals-page) {
+  background: var(--surface);
+}
+
+body:has(main.journals-page) {
+  min-height: 100vh;
+}
+
+main.journals-page {
+  max-width: 1280px;
+  background: var(--surface);
+}
+
+main.journals-page .page-header {
+  display: none;
+}
+
+.journals-section {
+  display: grid;
+  gap: 1.25rem;
+  padding: 0.5rem 0 0;
+  color: var(--ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+.journals-section .page-title-description {
+  white-space: normal;
+}
+
+.journals-form,
+.journals-open {
+  display: grid;
+  gap: 0.15rem;
+  max-width: 40rem;
+}
+
+.journals-section .field label,
+.journals-form label {
+  margin: 0.85rem 0 0.35rem;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.journals-form input,
+.journals-form textarea,
+.journals-section .dictation-box textarea {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.journals-section .dictation-box textarea {
+  padding-right: 6.5rem;
+  padding-bottom: 2.6rem;
+}
+
+.journals-section .hint,
+.journals-form .hint {
+  margin: 0.15rem 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.journals-section .journal-actions {
+  margin-top: 1.1rem;
+}
+
+.journals-section .button,
+.journals-section button.button,
+.journals-section .journal-list .button.secondary,
+.journals-section .dictation-mic,
+.journals-section .dictation-notice-actions .button {
+  margin-top: 0;
+  padding: 0.45rem 0.8rem;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: normal;
+}
+
+.journals-section .button.primary,
+.journals-section button.primary,
+.journals-section .dictation-notice-actions .button.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
+}
+
+.journals-section .button.primary:hover:not(:disabled),
+.journals-section button.primary:hover:not(:disabled),
+.journals-section .dictation-notice-actions .button.primary:hover:not(:disabled) {
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
+  color: #ffffff;
+}
+
+.journals-section .button.secondary,
+.journals-section button.secondary,
+.journals-section .dictation-mic,
+.journals-section .dictation-notice-actions .button.secondary {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.journals-section .button.secondary:hover:not(:disabled),
+.journals-section button.secondary:hover:not(:disabled),
+.journals-section .dictation-mic:hover:not(:disabled),
+.journals-section .dictation-notice-actions .button.secondary:hover:not(:disabled) {
+  background: var(--row-hover);
+  color: var(--ink);
+}
+
+.journals-section .button.danger,
+.journals-section button.danger {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--status-red-text);
+}
+
+.journals-section .button.danger:hover:not(:disabled),
+.journals-section button.danger:hover:not(:disabled) {
+  background: var(--status-red-bg);
+  color: var(--status-red-text);
+}
+
+.journals-section .dictation-mic.is-listening {
+  background: var(--accent);
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.journals-section .dictation-notice {
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.journals-section .journal-new-day {
+  margin: 0 0 0.35rem;
+}
+
+.journals-section .journal-list {
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.journals-section .journal-list li {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.journals-section .journal-list li:last-child {
+  border-bottom: 0;
+}
+
+.journals-section .journal-list li:hover {
+  background: var(--row-hover);
+}
+
+.journals-section .journal-list p {
+  margin: 0.45rem 0 0;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+
+.journals-section .status-message,
+.journals-section .status-error,
+.journals-section .error {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--row-hover);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.journals-section .status-error,
+.journals-section .error {
+  background: var(--status-red-bg);
+  border-color: var(--line);
+  color: var(--status-red-text);
+}
+
+.journals-section .status-notice {
+  background: var(--status-green-bg);
+  border-color: var(--line);
+  color: var(--status-green-text);
+}
+
+.journals-section .status-empty {
+  margin: 1.25rem 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.journals-section :focus,
+.journals-section :focus-visible,
+.journals-form input:focus,
+.journals-form textarea:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .journals-form,
+  .journals-open {
+    max-width: none;
+  }
+
+  .journals-section .journal-actions,
+  .journals-section .journal-actions .button,
+  .journals-section .journal-new-day .button {
+    width: 100%;
+  }
+}
+
+html:has(main.calendar-page),
+body:has(main.calendar-page),
+#root:has(main.calendar-page) {
+  background: var(--surface);
+}
+
+body:has(main.calendar-page) {
+  min-height: 100vh;
+}
+
+main.calendar-page {
+  max-width: 1280px;
+  background: var(--surface);
+}
+
+main.calendar-page .page-header {
+  display: none;
+}
+
+.calendar-section {
+  display: grid;
+  gap: 1.1rem;
+  padding: 0.5rem 0 0;
+  color: var(--ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --fc-classic-button: #ffffff;
+  --fc-classic-button-border: #e6e7ea;
+  --fc-classic-button-strong: #1f2024;
+  --fc-classic-button-strong-border: #1f2024;
+  --fc-classic-button-outline: #1f2024;
+  --fc-classic-button-foreground: #1f2024;
+  --fc-classic-primary: #1f2024;
+  --fc-classic-primary-foreground: #ffffff;
+  --fc-classic-event: #1f2024;
+  --fc-classic-event-contrast: #ffffff;
+  --fc-classic-today: #f4f5f6;
+  --fc-classic-now: #1f2024;
+  --fc-classic-background: #ffffff;
+  --fc-classic-foreground: #1f2024;
+  --fc-classic-faint-foreground: #8a8f98;
+  --fc-classic-muted-foreground: #8a8f98;
+  --fc-classic-border: #e6e7ea;
+  --fc-classic-strong-border: #e6e7ea;
+  --fc-classic-button-radius: 8px;
+  --fc-classic-view-radius: 10px;
+  --fc-classic-toolbar-title-font-size: 20px;
+  --fc-classic-toolbar-title-font-weight: 600;
+}
+
+.calendar-section .page-title-description {
+  white-space: normal;
+}
+
+.calendar-section .page-title-actions .button,
+.calendar-section .calendar-form-actions .button,
+.calendar-section .calendar-row-actions .button,
+.calendar-section .calendar-event-table .button {
+  margin-top: 0;
+  padding: 0.45rem 0.8rem;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.calendar-section .page-title-actions .button.primary,
+.calendar-section .calendar-form-actions .button.primary,
+.calendar-section .button.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
+}
+
+.calendar-section .page-title-actions .button.primary:hover:not(:disabled),
+.calendar-section .calendar-form-actions .button.primary:hover:not(:disabled),
+.calendar-section .button.primary:hover:not(:disabled) {
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
+  color: #ffffff;
+}
+
+.calendar-section .page-title-actions .button.secondary,
+.calendar-section .calendar-form-actions .button.secondary,
+.calendar-section .calendar-row-actions .button.secondary,
+.calendar-section .button.secondary {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.calendar-section .page-title-actions .button.secondary:hover:not(:disabled),
+.calendar-section .calendar-form-actions .button.secondary:hover:not(:disabled),
+.calendar-section .calendar-row-actions .button.secondary:hover:not(:disabled),
+.calendar-section .button.secondary:hover:not(:disabled) {
+  background: var(--row-hover);
+  color: var(--ink);
+}
+
+.calendar-section .button.danger,
+.calendar-section button.danger {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--status-red-text);
+}
+
+.calendar-section .button.danger:hover:not(:disabled),
+.calendar-section button.danger:hover:not(:disabled) {
+  background: var(--status-red-bg);
+  color: var(--status-red-text);
+}
+
+.calendar-section .calendar-view {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.calendar-section .calendar-holiday-day {
+  background: #f8d0dc;
+}
+
+.calendar-section .calendar-holiday,
+.calendar-section .calendar-holiday * {
+  background: #f8d0dc !important;
+  color: #1f2024 !important;
+  border-color: #f8d0dc;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip;
+}
+
+.calendar-section .calendar-weekend-header {
+  background: #c8e6c9;
+  color: #1f2024;
+}
+
+.calendar-section .calendar-event-list,
+.calendar-section .data-table-wrap {
+  width: 100%;
+}
+
+.calendar-section .calendar-event-table th,
+.calendar-section .calendar-event-table td {
+  height: 52px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+  box-sizing: border-box;
+}
+
+.calendar-section .calendar-event-table th {
+  height: 40px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.calendar-section .calendar-event-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.calendar-section .calendar-event-table tbody tr:hover {
+  background: var(--row-hover);
+}
+
+.calendar-section .calendar-event-table td[data-label="Event"] {
+  font-weight: 500;
+}
+
+.calendar-section .calendar-event-table td[data-label="When"] {
+  color: var(--text-muted);
+}
+
+.calendar-section .calendar-row-actions {
+  width: 12rem;
+  text-align: right;
+}
+
+.calendar-section .calendar-form {
+  margin-top: 0.25rem;
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--line);
+  max-width: 40rem;
+}
+
+.calendar-section .calendar-form h3,
+.calendar-section .calendar-failed h3 {
+  margin: 0 0 0.75rem;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.calendar-section .field label,
+.calendar-section .calendar-form label {
+  margin: 0.85rem 0 0.35rem;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.calendar-section .calendar-form input,
+.calendar-section .calendar-form textarea,
+.calendar-section .calendar-form select {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.calendar-section .calendar-reminders {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.calendar-section .calendar-reminders legend {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.calendar-section .calendar-reminders label {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.calendar-section .calendar-failed {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--status-red-bg);
+  color: var(--status-red-text);
+}
+
+.calendar-section .calendar-failed ul {
+  margin: 0.35rem 0 0;
+}
+
+.calendar-section .status-message,
+.calendar-section .status-error,
+.calendar-section .error {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--row-hover);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.calendar-section .status-error,
+.calendar-section .error {
+  background: var(--status-red-bg);
+  border-color: var(--line);
+  color: var(--status-red-text);
+}
+
+.calendar-section .status-notice {
+  background: var(--status-green-bg);
+  border-color: var(--line);
+  color: var(--status-green-text);
+}
+
+.calendar-section .status-empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.calendar-section :focus,
+.calendar-section :focus-visible,
+.calendar-section input:focus,
+.calendar-section select:focus,
+.calendar-section textarea:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .calendar-section .page-title-actions,
+  .calendar-section .page-title-actions .button,
+  .calendar-section .calendar-form-actions,
+  .calendar-section .calendar-form-actions .button {
+    width: 100%;
+  }
+
+  .calendar-section .calendar-form {
+    max-width: none;
+  }
+
+  .calendar-section .calendar-event-table,
+  .calendar-section .calendar-event-table thead,
+  .calendar-section .calendar-event-table tbody,
+  .calendar-section .calendar-event-table th,
+  .calendar-section .calendar-event-table td,
+  .calendar-section .calendar-event-table tr {
+    display: block;
+  }
+
+  .calendar-section .calendar-event-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .calendar-section .calendar-event-list {
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .calendar-section .calendar-event-table tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .calendar-section .calendar-event-table tbody tr {
+    padding: 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .calendar-section .calendar-event-table td {
+    height: auto;
+    padding: 0.2rem 0;
+    border-bottom: 0;
+  }
+
+  .calendar-section .calendar-event-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.15rem;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .calendar-section .calendar-event-table td[data-label="Actions"]::before {
+    display: none;
+  }
+
+  .calendar-section .calendar-row-actions {
+    width: auto;
+    text-align: left;
+    padding-top: 0.45rem;
+  }
+}
+
+html:has(main.money-page),
+body:has(main.money-page),
+#root:has(main.money-page) {
+  background: var(--surface);
+}
+
+body:has(main.money-page) {
+  min-height: 100vh;
+}
+
+main.money-page {
+  max-width: 1280px;
+  background: var(--surface);
+}
+
+main.money-page .page-header {
+  display: none;
+}
+
+.money-section {
+  display: grid;
+  gap: 1.5rem;
+  padding: 0.5rem 0 0;
+  color: var(--ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+.money-section .page-title-description {
+  white-space: normal;
+}
+
+.money-block {
+  display: grid;
+  gap: 1.15rem;
+  padding: 1.15rem 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.money-block:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.money-section h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.money-form {
+  display: grid;
+  gap: 0.15rem;
+  max-width: 40rem;
+}
+
+.money-section .field label {
+  margin: 0.85rem 0 0.35rem;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.money-section input,
+.money-section textarea,
+.money-section select {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.money-section .money-check {
+  margin: 0.7rem 0 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.money-section .money-check input {
+  width: 1rem;
+  height: 1rem;
+}
+
+.money-section .button,
+.money-section button.button {
+  justify-self: start;
+  width: auto;
+  margin-top: 0.85rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: normal;
+}
+
+.money-section .button.primary,
+.money-section button.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
+}
+
+.money-section .button.primary:hover:not(:disabled),
+.money-section button.primary:hover:not(:disabled) {
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
+  color: #ffffff;
+}
+
+.money-section .button.secondary,
+.money-section button.secondary {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.money-section .button.secondary:hover:not(:disabled),
+.money-section button.secondary:hover:not(:disabled) {
+  background: var(--row-hover);
+  color: var(--ink);
+}
+
+.money-results {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.money-results > p,
+.money-block > p,
+.money-empty-copy {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.money-result-grid {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.money-result {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.money-result p,
+.money-result li {
+  margin: 0.35rem 0 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.money-result ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.money-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.money-actions .button {
+  margin-top: 0.85rem;
+}
+
+.money-table-wrap,
+.money-section .data-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.money-table {
+  width: 100%;
+}
+
+.money-table th,
+.money-table td {
+  min-height: 52px;
+  height: auto;
+  padding: 0.7rem 16px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+  box-sizing: border-box;
+}
+
+.money-table th {
+  height: 40px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.money-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.money-table tbody tr:hover {
+  background: var(--row-hover);
+}
+
+.money-table td:first-child {
+  font-weight: 500;
+}
+
+.money-table .button {
+  margin-top: 0;
+}
+
+.money-note {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.money-empty {
+  color: var(--text-muted);
+}
+
+.money-suggestions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.money-suggestions li {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.money-suggestions p {
+  margin: 0 0 0.35rem;
+}
+
+.money-section .status-message,
+.money-section .status-error,
+.money-section .error {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--row-hover);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.money-section .status-error,
+.money-section .error {
+  background: var(--status-red-bg);
+  border-color: var(--line);
+  color: var(--status-red-text);
+}
+
+.money-section .status-notice {
+  background: var(--status-green-bg);
+  border-color: var(--line);
+  color: var(--status-green-text);
+}
+
+.money-section .status-empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.money-section :focus,
+.money-section :focus-visible,
+.money-section input:focus,
+.money-section select:focus,
+.money-section textarea:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (min-width: 768px) {
+  .money-result-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .money-form {
+    max-width: none;
+  }
+
+  .money-section .button,
+  .money-section button.button,
+  .money-actions,
+  .money-actions .button {
+    justify-self: stretch;
+    width: 100%;
+  }
+
+  .money-table,
+  .money-table thead,
+  .money-table tbody,
+  .money-table th,
+  .money-table td,
+  .money-table tr {
+    display: block;
+  }
+
+  .money-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .money-table-wrap,
+  .money-section .data-table-wrap {
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .money-table tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .money-table tbody tr {
+    padding: 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .money-table td {
+    height: auto;
+    padding: 0.2rem 0;
+    border-bottom: 0;
+  }
+
+  .money-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.15rem;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .money-table td[data-label="Actions"]::before {
+    display: none;
+  }
+}
+
+html:has(main.people-page),
+body:has(main.people-page),
+#root:has(main.people-page) {
+  background: var(--surface);
+}
+
+body:has(main.people-page) {
+  min-height: 100vh;
+}
+
+main.people-page {
+  max-width: 1440px;
+  background: var(--surface);
+}
+
+main.people-page .page-header {
+  display: none;
+}
+
+.people-section {
+  display: grid;
+  gap: 1.15rem;
+  padding: 0.5rem 0 0;
+  color: var(--ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+.people-section .page-title-description {
+  white-space: normal;
+}
+
+.people-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.people-toolbar .field {
+  flex: 1 1 16rem;
+}
+
+.people-toolbar .button {
+  margin-top: 0;
+}
+
+.people-section h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.people-form,
+.people-detail,
+.people-follow-up,
+.people-follow-up-choices {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.people-form,
+.people-detail {
+  max-width: 40rem;
+  padding-top: 0.35rem;
+}
+
+.people-detail {
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--line);
+}
+
+.people-section .field label {
+  margin: 0.85rem 0 0.35rem;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.people-section input,
+.people-section textarea,
+.people-section select {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.people-section .button,
+.people-section button.button {
+  justify-self: start;
+  width: auto;
+  margin-top: 0.85rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: normal;
+}
+
+.people-section .button.primary,
+.people-section button.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
+}
+
+.people-section .button.primary:hover:not(:disabled),
+.people-section button.primary:hover:not(:disabled) {
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
+  color: #ffffff;
+}
+
+.people-section .button.secondary,
+.people-section button.secondary {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.people-section .button.secondary:hover:not(:disabled),
+.people-section button.secondary:hover:not(:disabled) {
+  background: var(--row-hover);
+  color: var(--ink);
+}
+
+.people-section .button.danger,
+.people-section button.danger {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--status-red-text);
+}
+
+.people-section .button.danger:hover:not(:disabled),
+.people-section button.danger:hover:not(:disabled) {
+  background: var(--status-red-bg);
+  color: var(--status-red-text);
+}
+
+.people-table-wrap,
+.people-section .data-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.people-table th,
+.people-table td {
+  height: 52px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.people-table th:first-child,
+.people-table td:first-child {
+  padding-left: 20px;
+}
+
+.people-table th:last-child,
+.people-table td:last-child {
+  padding-right: 16px;
+}
+
+.people-table th {
+  height: 40px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.people-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.people-table tbody tr:hover {
+  background: var(--row-hover);
+}
+
+.people-row {
+  cursor: pointer;
+}
+
+.people-section .company-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.people-table a {
+  color: var(--ink);
+}
+
+.people-row-actions .button,
+.people-row-actions button.button,
+.people-actions .button,
+.people-actions button.button {
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+  .people-table td.people-row-actions {
+    display: table-cell;
+    white-space: nowrap;
+  }
+
+  .people-section .people-row-actions .button,
+  .people-section .people-row-actions button.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    margin: 0 0.35rem 0 0;
+    padding: 0.35rem 0.55rem;
+  }
+
+  .people-section .people-row-actions .button:last-child,
+  .people-section .people-row-actions button.button:last-child {
+    margin-right: 0;
+  }
+}
+
+.people-detail p,
+.people-history p {
+  margin: 0.45rem 0 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.people-history ul {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.people-history li {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.people-history li:last-child {
+  border-bottom: 0;
+}
+
+.people-section .status-message,
+.people-section .status-error,
+.people-section .error {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--row-hover);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.people-section .status-error,
+.people-section .error {
+  background: var(--status-red-bg);
+  border-color: var(--line);
+  color: var(--status-red-text);
+}
+
+.people-section .status-notice {
+  background: var(--status-green-bg);
+  border-color: var(--line);
+  color: var(--status-green-text);
+}
+
+.people-section .status-empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.people-section :focus,
+.people-section :focus-visible,
+.people-section input:focus,
+.people-section select:focus,
+.people-section textarea:focus,
+.people-row:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (min-width: 1440px) {
+  .people-form {
+    max-width: 52rem;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 1rem;
+  }
+
+  .people-form h3,
+  .people-form .people-actions,
+  .people-form .people-follow-up-choices,
+  .people-form .button[type="submit"] {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 767px) {
+  .people-form,
+  .people-detail {
+    max-width: none;
+  }
+
+  .people-toolbar,
+  .people-toolbar .button,
+  .people-section .button,
+  .people-section button.button,
+  .people-actions,
+  .people-actions .button,
+  .people-row-actions,
+  .people-row-actions .button {
+    width: 100%;
+  }
+
+  .people-table,
+  .people-table thead,
+  .people-table tbody,
+  .people-table th,
+  .people-table td,
+  .people-table tr {
+    display: block;
+  }
+
+  .people-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .people-table-wrap,
+  .people-section .data-table-wrap {
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .people-table tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .people-table tbody tr {
+    padding: 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .people-table td,
+  .people-table td:first-child,
+  .people-table td:last-child {
+    height: auto;
+    min-height: 0;
+    padding: 0.2rem 0;
+    border-bottom: 0;
+    white-space: normal;
+  }
+
+  .people-row-actions {
+    flex-wrap: wrap;
+  }
+
+  .people-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.15rem;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .people-table td[data-label="Actions"]::before {
+    display: none;
   }
 }
 

@@ -12,7 +12,7 @@ import {
 import Button from "./shared/Button";
 import Dictation from "./shared/Dictation";
 import Field from "./shared/Field";
-import Panel from "./shared/Panel";
+import PageHeader from "./shared/PageHeader";
 import StatusMessage from "./shared/StatusMessage";
 
 const MAX_WORDS = 1000;
@@ -276,12 +276,16 @@ export default function Journals({ active = true }: Props) {
   const futureEntry = entryDate > localToday;
 
   return (
-    <Panel id="journals" title="Journals" className="journals-panel">
+    <div id="journals" className="journals-section">
+      <PageHeader
+        title="Journals"
+        description="Write a private daily entry."
+      />
       {loading ? <StatusMessage kind="loading" message="Loading journals..." /> : null}
       {error ? <StatusMessage kind="error" className="error" message={error} /> : null}
       {notice ? <StatusMessage kind="notice" message={notice} /> : null}
       {!loading && !token ? (
-        <form onSubmit={handleUnlock}>
+        <form className="journals-form" onSubmit={handleUnlock}>
           <p className="hint">
             {configured ? "Journals are locked" : "Set a journal password"}
           </p>
@@ -316,7 +320,7 @@ export default function Journals({ active = true }: Props) {
         </form>
       ) : null}
       {token ? (
-        <div>
+        <div className="journals-open">
           {pastMidnight ? (
             <div className="journal-new-day">
               <p className="hint">
@@ -327,7 +331,7 @@ export default function Journals({ active = true }: Props) {
               </Button>
             </div>
           ) : null}
-          <form onSubmit={handleSave}>
+          <form className="journals-form" onSubmit={handleSave}>
             <Field id="journal-date" label="Date">
               <input
                 id="journal-date"
@@ -378,6 +382,6 @@ export default function Journals({ active = true }: Props) {
           )}
         </div>
       ) : null}
-    </Panel>
+    </div>
   );
 }

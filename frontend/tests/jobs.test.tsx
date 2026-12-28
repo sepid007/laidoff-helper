@@ -238,7 +238,7 @@ describe("jobs applications", () => {
     });
     await flush();
     expect(container.textContent).not.toContain("Loading applications...");
-    expect(container.textContent).toContain("There are no applications yet.");
+    expect(container.textContent).toContain("No applications yet");
   });
 
   it("shows a load error", async () => {
@@ -354,7 +354,7 @@ describe("jobs applications", () => {
       return undefined;
     });
     expect(container.textContent).toContain("resume-v2.pdf");
-    await click(button(container, "Open Northwind Analyst"));
+    await click(container.querySelector(".jobs-applications-table tbody tr") as HTMLTableRowElement);
     const panel = container.querySelector(".jobs-detail") as HTMLElement;
     expect(panel.textContent).toContain("Analyst at Northwind");
     expect(panel.querySelector(".jobs-description")?.textContent).toBe("Build reports.\nShare findings.");
@@ -371,7 +371,7 @@ describe("jobs applications", () => {
     });
     await click(button(container, "Change status"));
     expect(container.textContent).toContain("The status date cannot be in the future");
-    expect(calls.some((call) => call.url.endsWith("/status"))).toBe(false);
+    expect(calls.some((call) => call.url === "/api/jobs/applications/a1/status")).toBe(false);
 
     await act(async () => {
       setValue(field(container, "job-status-date"), today);
@@ -393,7 +393,9 @@ describe("jobs applications", () => {
       }
       return undefined;
     });
+    await click(container.querySelector('button[aria-label="Actions for Northwind Analyst"]') as HTMLButtonElement);
     expect(button(container, "Delete Northwind Analyst")).toBeUndefined();
+    await click(container.querySelector('button[aria-label="Actions for Contoso Engineer"]') as HTMLButtonElement);
     await click(button(container, "Delete Contoso Engineer"));
     expect(confirm).toHaveBeenCalled();
     expect(calls.some((call) => call.method === "DELETE" && call.url === "/api/jobs/applications/a2")).toBe(true);
@@ -416,7 +418,7 @@ describe("jobs people at the company", () => {
       }
       return undefined;
     });
-    await click(button(rendered.container, "Open Northwind Analyst"));
+    await click(rendered.container.querySelector(".jobs-applications-table tbody tr") as HTMLTableRowElement);
     return rendered;
   }
 

@@ -30,8 +30,10 @@ import {
 } from "../holidays";
 import Button from "./shared/Button";
 import Field from "./shared/Field";
-import Panel from "./shared/Panel";
+import PageHeader from "./shared/PageHeader";
 import StatusMessage from "./shared/StatusMessage";
+import Table from "./shared/Table";
+import Tabs from "./shared/Tabs";
 
 type Props = {
   active?: boolean;
@@ -44,6 +46,12 @@ const VIEW_MAP: Record<ViewName, string> = {
   week: "timeGridWeek",
   list: "listMonth",
 };
+
+const VIEW_TABS = [
+  ["month", "Month"],
+  ["week", "Week"],
+  ["list", "List"],
+] as const;
 
 const REMINDER_CHOICES: { offset: ReminderOffset; label: string }[] = [
   { offset: "at_time", label: "At the event time" },
@@ -240,27 +248,20 @@ export default function Calendar({ active = true }: Props) {
   }
 
   return (
-    <Panel id="calendar" title="Calendar" className="calendar-panel">
-      <div className="calendar-toolbar">
-        <div className="calendar-views" role="group" aria-label="Calendar views">
-          {(["month", "week", "list"] as ViewName[]).map((name) => (
-            <Button
-              key={name}
-              variant={view === name ? "primary" : "secondary"}
-              aria-pressed={view === name}
-              onClick={() => setView(name)}
-            >
-              {name === "month" ? "Month" : name === "week" ? "Week" : "List"}
+    <div id="calendar" className="calendar-section">
+      <PageHeader
+        title="Calendar"
+        description="Reminders, calls, and interviews."
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => void handleTestEmail()}>
+              Send test email
             </Button>
-          ))}
-        </div>
-        <div className="calendar-form-actions">
-          <Button variant="secondary" onClick={() => void handleTestEmail()}>
-            Send test email
-          </Button>
-          <Button onClick={openCreate}>New event</Button>
-        </div>
-      </div>
+            <Button onClick={openCreate}>New event</Button>
+          </>
+        }
+      />
+      <Tabs tabs={VIEW_TABS} value={view} onChange={setView} label="Calendar views" />
 
       {!profileEmail ? (
         <StatusMessage
@@ -316,21 +317,32 @@ export default function Calendar({ active = true }: Props) {
       ) : null}
 
       {events.length > 0 ? (
-        <ul className="calendar-event-list">
-          {events.map((event) => (
-            <li key={event.id}>
-              <p>
-                <strong>{event.title}</strong>
-                <span>
+        <Table className="calendar-event-table" wrapClassName="calendar-event-list">
+          <thead>
+            <tr>
+              <th scope="col">Event</th>
+              <th scope="col">When</th>
+              <th scope="col">
+                <span className="visually-hidden">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {events.map((event) => (
+              <tr key={event.id}>
+                <td data-label="Event">{event.title}</td>
+                <td data-label="When">
                   {event.date} {event.time} {event.time_zone}
-                </span>
-              </p>
-              <Button variant="secondary" onClick={() => openEdit(event)}>
-                {`Edit ${event.title}`}
-              </Button>
-            </li>
-          ))}
-        </ul>
+                </td>
+                <td className="calendar-row-actions" data-label="Actions">
+                  <Button variant="secondary" onClick={() => openEdit(event)}>
+                    {`Edit ${event.title}`}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
       ) : null}
 
       {formOpen ? (
@@ -470,6 +482,6 @@ export default function Calendar({ active = true }: Props) {
       {saving ? <StatusMessage kind="loading" message="Saving event..." /> : null}
       {notice ? <StatusMessage kind="notice" message={notice} /> : null}
       {error ? <StatusMessage kind="error" className="error" message={error} /> : null}
-    </Panel>
+    </div>
   );
 }

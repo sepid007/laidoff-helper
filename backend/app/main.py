@@ -4,8 +4,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 
-from backend.app.api import checklist, events, files, jobs, journals, money, people, profile
-from backend.app.db import init_db
+from backend.app.api import checklist, events, files, jobs, jobs_agent, journals, money, people, profile
+from backend.app.db import fail_running_agent_runs, init_db
+from backend.app.jobs_agent import INTERRUPTED
 from backend.app.envfile import load_env_file
 from backend.app.reminder_job import process_due_reminders
 
@@ -23,6 +24,7 @@ async def reminder_loop() -> None:
 async def lifespan(_app: FastAPI):
     load_env_file()
     init_db()
+    fail_running_agent_runs(INTERRUPTED)
     task = asyncio.create_task(reminder_loop())
     try:
         yield
@@ -43,6 +45,7 @@ app.include_router(events.router, prefix="/api")
 app.include_router(money.router, prefix="/api")
 app.include_router(people.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
+app.include_router(jobs_agent.router, prefix="/api")
 
 
 @app.middleware("http")

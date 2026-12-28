@@ -24,8 +24,10 @@ import {
 } from "../api";
 import Button from "./shared/Button";
 import Field from "./shared/Field";
-import Panel from "./shared/Panel";
+import PageHeader from "./shared/PageHeader";
+import StatusLabel from "./shared/StatusLabel";
 import StatusMessage from "./shared/StatusMessage";
+import Table from "./shared/Table";
 
 const FREQUENCIES = [
   ["weekly", "Weekly"],
@@ -59,6 +61,10 @@ function money(value: number | null | undefined): string {
     return "";
   }
   return value.toFixed(2);
+}
+
+function frequencyLabel(value: string): string {
+  return FREQUENCIES.find(([frequency]) => frequency === value)?.[1] ?? value.replace(/_/g, " ");
 }
 
 type Props = {
@@ -172,13 +178,16 @@ export default function Money({ active }: Props) {
 
   return (
     <div className="money-section">
-      <Panel title="Money">
-        <p className="hint">Estimate how long savings and income can cover must-pay bills.</p>
+      <PageHeader
+        title="Money"
+        description="Estimate how long savings and income can cover must-pay bills."
+      />
+      <div className="money-block">
         {loading ? <StatusMessage kind="loading" message="Loading Money..." /> : null}
-        {error ? <StatusMessage kind="error" message={error} /> : null}
+        {error ? <StatusMessage kind="error" className="error" message={error} /> : null}
         {notice ? <StatusMessage kind="notice" message={notice} /> : null}
 
-        <form onSubmit={(event) => void handleSettings(event)}>
+        <form className="money-form" onSubmit={(event) => void handleSettings(event)}>
           <Field id="money-savings" label="Current savings">
             <input id="money-savings" inputMode="decimal" value={savings} onChange={(event) => setSavings(event.target.value)} />
           </Field>
@@ -189,6 +198,7 @@ export default function Money({ active }: Props) {
         </form>
 
         <form
+          className="money-form"
           onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget;
@@ -208,19 +218,30 @@ export default function Money({ active }: Props) {
             <input id="severance-date" name="severance-date" type="date" />
           </Field>
           <Button type="submit">Save severance</Button>
-          <ul>
-            {snapshot?.severance.map((item) => (
-              <li key={item.id}>
-                ${money(item.amount)} on {item.pay_date}
-              </li>
-            ))}
-          </ul>
         </form>
+          {snapshot?.severance.length ? (
+            <Table className="money-table" wrapClassName="money-table-wrap">
+              <thead>
+                <tr>
+                  <th scope="col">Amount</th>
+                  <th scope="col">Pay date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {snapshot.severance.map((item) => (
+                  <tr key={item.id}>
+                    <td data-label="Amount">${money(item.amount)}</td>
+                    <td data-label="Pay date">{item.pay_date}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          ) : null}
 
         <form
+          className="money-form"
           onSubmit={(event) => {
             event.preventDefault();
-            const form = event.currentTarget;
             void run(async () => {
               await saveUnemployment(Number(uiAmount), uiStart, uiEnd);
             });
@@ -240,6 +261,7 @@ export default function Money({ active }: Props) {
         </form>
 
         <form
+          className="money-form"
           onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget;
@@ -260,16 +282,28 @@ export default function Money({ active }: Props) {
             <input id="income-date" name="income-date" type="date" />
           </Field>
           <Button type="submit">Save other income</Button>
-          <ul>
-            {snapshot?.income.map((item) => (
-              <li key={item.id}>
-                ${money(item.amount)} on {item.arrives_on}
-              </li>
-            ))}
-          </ul>
         </form>
+          {snapshot?.income.length ? (
+            <Table className="money-table" wrapClassName="money-table-wrap">
+              <thead>
+                <tr>
+                  <th scope="col">Amount</th>
+                  <th scope="col">Arrival date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {snapshot.income.map((item) => (
+                  <tr key={item.id}>
+                    <td data-label="Amount">${money(item.amount)}</td>
+                    <td data-label="Arrival date">{item.arrives_on}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          ) : null}
 
         <form
+          className="money-form"
           onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget;
@@ -311,17 +345,41 @@ export default function Money({ active }: Props) {
             </select>
           </Field>
           <Button type="submit">Save bill</Button>
-          <ul>
-            {snapshot?.bills.map((bill) => (
-              <li key={bill.id}>
-                {bill.lender}: ${money(bill.amount)} due {bill.due_date}, {bill.priority === "can_wait" ? "can wait, left out of the runway" : "must pay"}
-              </li>
-            ))}
-          </ul>
         </form>
-      </Panel>
+          {snapshot?.bills.length ? (
+            <Table className="money-table" wrapClassName="money-table-wrap">
+              <thead>
+                <tr>
+                  <th scope="col">Lender</th>
+                  <th scope="col">Amount</th>
+                  <th scope="col">Due date</th>
+                  <th scope="col">How often</th>
+                  <th scope="col">Priority</th>
+                </tr>
+              </thead>
+              <tbody>
+                {snapshot.bills.map((bill) => (
+                  <tr key={bill.id}>
+                    <td data-label="Lender">{bill.lender}</td>
+                    <td data-label="Amount">${money(bill.amount)}</td>
+                    <td data-label="Due date">{bill.due_date}</td>
+                    <td data-label="How often">{frequencyLabel(bill.frequency)}</td>
+                    <td data-label="Priority">
+                      <StatusLabel status={bill.priority === "can_wait" ? "Can wait" : "Must pay"} />
+                      {bill.priority === "can_wait" ? <span className="money-note">Left out of the runway</span> : null}
+                      <span className="visually-hidden">
+                        {bill.priority === "can_wait" ? "can wait, left out of the runway" : "must pay"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          ) : null}
+      </div>
 
-      <Panel title="Runway">
+      <div className="money-block">
+        <h3>Runway</h3>
         {snapshot?.settings.week_count === null || snapshot?.settings.savings === null ? (
           <StatusMessage kind="empty" message="Save savings and how many weeks to calculate first." />
         ) : null}
@@ -329,28 +387,30 @@ export default function Money({ active }: Props) {
           <div className="money-results">
             <p>{runway.disclaimer}</p>
             {whatIfActive ? <p>What-if result. Saved bills are unchanged.</p> : null}
-            {[runway.with_unemployment, runway.without_unemployment].map((result) => (
-              <section key={result.includes_unemployment ? "with" : "without"}>
-                <h3>{result.includes_unemployment ? "With unemployment" : "Without unemployment"}</h3>
-                <p>Weeks covered: {result.weeks_covered}</p>
-                <p>
-                  {result.runs_out_on
-                    ? `Money runs out on ${result.runs_out_on}.`
-                    : result.message}
-                </p>
-                {result.short_weeks.length > 0 ? (
-                  <ul>
-                    {result.short_weeks.map((week) => (
-                      <li key={week.starts_on}>
-                        Short week: {week.starts_on} to {week.ends_on}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>No short weeks.</p>
-                )}
-              </section>
-            ))}
+            <div className="money-result-grid">
+              {[runway.with_unemployment, runway.without_unemployment].map((result) => (
+                <div key={result.includes_unemployment ? "with" : "without"} className="money-result">
+                  <h3>{result.includes_unemployment ? "With unemployment" : "Without unemployment"}</h3>
+                  <p>Weeks covered: {result.weeks_covered}</p>
+                  <p>
+                    {result.runs_out_on
+                      ? `Money runs out on ${result.runs_out_on}.`
+                      : result.message}
+                  </p>
+                  {result.short_weeks.length > 0 ? (
+                    <ul>
+                      {result.short_weeks.map((week) => (
+                        <li key={week.starts_on}>
+                          Short week: {week.starts_on} to {week.ends_on}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>No short weeks.</p>
+                  )}
+                </div>
+              ))}
+            </div>
             <Button
               type="button"
               onClick={() => {
@@ -364,10 +424,11 @@ export default function Money({ active }: Props) {
             {explanation ? <p>{explanation}</p> : null}
           </div>
         ) : null}
-      </Panel>
+      </div>
 
-      <Panel title="What-if">
-        <form onSubmit={(event) => void applyWhatIf(event)}>
+      <div className="money-block">
+        <h3>What-if</h3>
+        <form className="money-form" onSubmit={(event) => void applyWhatIf(event)}>
           <Field id="what-if-bill" label="Bill">
             <select id="what-if-bill" value={whatIfBill} onChange={(event) => setWhatIfBill(event.target.value)}>
               <option value="">Choose a bill</option>
@@ -397,12 +458,14 @@ export default function Money({ active }: Props) {
             </Button>
           </div>
         </form>
-      </Panel>
+      </div>
 
-      <Panel title="Spending">
+      <div className="money-block">
+        <h3>Spending</h3>
         <p>Where does the money go? Skip a question to leave it blank.</p>
         {QUESTIONS.map(([category, label]) => (
           <form
+            className="money-form"
             key={category}
             onSubmit={(event) => {
               event.preventDefault();
@@ -455,45 +518,94 @@ export default function Money({ active }: Props) {
         ))}
         <h3>Saved spending</h3>
         {snapshot?.spendings.length ? (
-          <ul>
-            {snapshot.spendings.map((item) => (
-              <li key={item.id}>
-                {item.name}: ${money(item.amount)} {item.frequency.replaceAll("_", " ")}
-                {item.counts_in_runway ? ", counted in the runway" : ", left out of the runway"}
-                {item.can_cut ? ", can be cut" : ""}
-                {item.cut_confirmed ? ", cut confirmed" : ""}
-              </li>
-            ))}
-          </ul>
+          <Table className="money-table" wrapClassName="money-table-wrap">
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Amount</th>
+                <th scope="col">How often</th>
+                <th scope="col">Runway</th>
+                <th scope="col">Cut</th>
+              </tr>
+            </thead>
+            <tbody>
+              {snapshot.spendings.map((item) => (
+                <tr key={item.id}>
+                  <td data-label="Name">{item.name}</td>
+                  <td data-label="Amount">${money(item.amount)}</td>
+                  <td data-label="How often">{item.frequency.replace(/_/g, " ")}</td>
+                  <td data-label="Runway">
+                    <StatusLabel status={item.counts_in_runway ? "Counted" : "Left out"} />
+                    <span className="visually-hidden">
+                      {item.counts_in_runway ? "counted in the runway" : "left out of the runway"}
+                    </span>
+                  </td>
+                  <td data-label="Cut">
+                    {item.cut_confirmed ? (
+                      <StatusLabel status="Cut confirmed" />
+                    ) : item.can_cut ? (
+                      <StatusLabel status="Can be cut" />
+                    ) : (
+                      <span className="money-empty">—</span>
+                    )}
+                    {item.can_cut && !item.cut_confirmed ? <span className="visually-hidden">can be cut</span> : null}
+                    {item.cut_confirmed ? <span className="visually-hidden">cut confirmed</span> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
         ) : (
-          <p>No spending saved yet.</p>
+          <p className="money-empty-copy">No spending saved yet.</p>
         )}
         <h3>Cuts</h3>
         {savingsMessage ? <p>{savingsMessage}</p> : null}
-        <ul>
-          {savingsRows.map((row) => (
-            <li key={row.spending_id}>
-              {row.name}: ${money(row.monthly)} a month
-              {row.cut_confirmed ? " (cut confirmed)" : null}
-              {!row.cut_confirmed ? (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    void run(async () => {
-                      await confirmSpendingCut(row.spending_id);
-                    });
-                  }}
-                >
-                  Confirm cut
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </Panel>
+        {savingsRows.length ? (
+          <Table className="money-table" wrapClassName="money-table-wrap">
+            <thead>
+              <tr>
+                <th scope="col">Spending</th>
+                <th scope="col">Status</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {savingsRows.map((row) => (
+                <tr key={row.spending_id}>
+                  <td data-label="Spending">
+                    {row.name}: ${money(row.monthly)} a month
+                  </td>
+                  <td data-label="Status">
+                    {row.cut_confirmed ? <StatusLabel status="Cut confirmed" /> : <span className="money-empty">—</span>}
+                    {row.cut_confirmed ? <span className="visually-hidden">cut confirmed</span> : null}
+                  </td>
+                  <td data-label="Actions">
+                    {!row.cut_confirmed ? (
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          void run(async () => {
+                            await confirmSpendingCut(row.spending_id);
+                          });
+                        }}
+                      >
+                        Confirm cut
+                      </Button>
+                    ) : (
+                      <span className="money-empty">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        ) : null}
+      </div>
 
-      <Panel title="Amount suggestions">
+      <div className="money-block">
+        <h3>Amount suggestions</h3>
         <form
+          className="money-form"
           onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget;
@@ -512,43 +624,45 @@ export default function Money({ active }: Props) {
           </Field>
           <Button type="submit">Upload document</Button>
         </form>
-        <Field id="suggestion-source" label="Document for suggestions">
-          <select id="suggestion-source" defaultValue="">
-            <option value="">Choose a document</option>
-            {snapshot?.documents.map((document) => (
-              <option key={document.id} value={`money:${document.id}`}>
-                Money upload: {document.original_name}
-              </option>
-            ))}
-            {files.map((document) => (
-              <option key={document.id} value={`termination:${document.id}`}>
-                Termination file: {document.original_name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Button
-          type="button"
-          onClick={() => {
-            const value = (document.getElementById("suggestion-source") as HTMLSelectElement).value;
-            const [source, documentId] = value.split(":");
-            if (!documentId) {
-              setError("Choose a document");
-              return;
-            }
-            setError("");
-            void suggestAmounts(source as "money" | "termination", documentId)
-              .then((body) => {
-                setSuggestions(body.suggestions);
-                setSuggestionMessage(body.message ?? "");
-              })
-              .catch((err) => setError(err instanceof Error ? err.message : "Could not suggest amounts"));
-          }}
-        >
-          Suggest amounts
-        </Button>
+        <div className="money-form">
+          <Field id="suggestion-source" label="Document for suggestions">
+            <select id="suggestion-source" defaultValue="">
+              <option value="">Choose a document</option>
+              {snapshot?.documents.map((document) => (
+                <option key={document.id} value={`money:${document.id}`}>
+                  Money upload: {document.original_name}
+                </option>
+              ))}
+              {files.map((document) => (
+                <option key={document.id} value={`termination:${document.id}`}>
+                  Termination file: {document.original_name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Button
+            type="button"
+            onClick={() => {
+              const value = (document.getElementById("suggestion-source") as HTMLSelectElement).value;
+              const [source, documentId] = value.split(":");
+              if (!documentId) {
+                setError("Choose a document");
+                return;
+              }
+              setError("");
+              void suggestAmounts(source as "money" | "termination", documentId)
+                .then((body) => {
+                  setSuggestions(body.suggestions);
+                  setSuggestionMessage(body.message ?? "");
+                })
+                .catch((err) => setError(err instanceof Error ? err.message : "Could not suggest amounts"));
+            }}
+          >
+            Suggest amounts
+          </Button>
+        </div>
         {suggestionMessage ? <p>{suggestionMessage}</p> : null}
-        <ul>
+        <ul className="money-suggestions">
           {suggestions.map((suggestion, index) => (
             <li key={`${suggestion.source_line}-${index}`} id={`suggestion-${index}`}>
               <p>
@@ -662,10 +776,12 @@ export default function Money({ active }: Props) {
             </li>
           ))}
         </ul>
-      </Panel>
+      </div>
 
-      <Panel title="Hardship request">
+      <div className="money-block">
+        <h3>Hardship request</h3>
         <form
+          className="money-form"
           onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget;
@@ -709,7 +825,7 @@ export default function Money({ active }: Props) {
           <Button type="submit">Draft hardship request</Button>
         </form>
         {draftBody ? (
-          <>
+          <div className="money-form">
             <Field id="hardship-body" label="Draft">
               <textarea id="hardship-body" value={draftBody} onChange={(event) => setDraftBody(event.target.value)} rows={8} />
             </Field>
@@ -723,9 +839,9 @@ export default function Money({ active }: Props) {
             >
               Keep edited draft
             </Button>
-          </>
+          </div>
         ) : null}
-      </Panel>
+      </div>
     </div>
   );
 }

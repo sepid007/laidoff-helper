@@ -737,6 +737,7 @@ export type JobApplicationInput = {
   status?: JobStatus;
   applied_on?: string | null;
   resume_id?: string | null;
+  prepare_run_id?: string | null;
 };
 
 export type StatusChange = {
@@ -905,4 +906,219 @@ export function getCertification(): Promise<CertificationSetting> {
 
 export function saveCertification(enabled: boolean, firstOn?: string): Promise<CertificationSetting> {
   return jobsJson("/api/jobs/certification", jsonBody("PUT", { enabled, first_on: firstOn ?? null }));
+}
+
+export type AgentStatus = { writing: boolean; search: boolean };
+
+export type AgentRunState = "running" | "finished" | "search_limit" | "time_limit" | "cancelled" | "failed";
+
+export type AgentStep = {
+  id: number;
+  at: string;
+  kind: string;
+  section?: string | null;
+  detail: string;
+  link?: string | null;
+};
+
+export type AgentRun = {
+  id: string;
+  application_id?: string | null;
+  kind: "prepare" | "research" | "interview_prep";
+  state: AgentRunState;
+  input_link?: string | null;
+  resume_id?: string | null;
+  resume_name?: string | null;
+  incomplete: string[];
+  searches_used: number;
+  max_searches: number;
+  error?: string | null;
+  started_at: string;
+  ended_at?: string | null;
+  steps: AgentStep[];
+};
+
+export type PreparedFieldName =
+  | "company"
+  | "company_address"
+  | "position"
+  | "type_of_work"
+  | "job_id"
+  | "found_at"
+  | "link"
+  | "description";
+
+export type PrepareResult = {
+  run: AgentRun;
+  fields: Partial<Record<PreparedFieldName, { value?: string | null; found: boolean }>>;
+  link_unreadable: boolean;
+  message?: string | null;
+  differences: { field: PreparedFieldName; saved?: string | null; prepared?: string | null }[];
+};
+
+export type ResumeQuote = { requirement?: string; suggestion?: string; resume_quote?: string };
+
+export type SourcedFact = {
+  statement: string;
+  source_url: string;
+  source_title?: string;
+  date: string;
+  date_kind: "published" | "read";
+};
+
+export type InterviewReport = {
+  summary: string;
+  role_match: "this_role" | "other_role";
+  source_url: string;
+  source_title?: string;
+  date?: string | null;
+  date_kind: "published" | "not_shown";
+};
+
+export type RecruiterLead = { name: string; title: string; source_url: string; from_search_result: boolean };
+
+export type PracticeQuestion = {
+  question: string;
+  based_on: "job" | "resume" | "interview_report";
+  hint?: string | null;
+  resume_quote?: string | null;
+};
+
+export type AgentItemPayload = {
+  matches?: ResumeQuote[];
+  gaps?: ResumeQuote[];
+  wording?: ResumeQuote[];
+  topic?: string;
+  facts?: SourcedFact[];
+  reports?: InterviewReport[];
+  leads?: RecruiterLead[];
+  questions?: PracticeQuestion[];
+  not_found?: boolean;
+};
+
+export type AgentItem = {
+  id: string;
+  application_id: string;
+  run_id: string;
+  kind: "referral_request" | "comparison" | "cover_letter" | "research" | "interview_reports" | "recruiter" | "practice_questions";
+  state: "waiting" | "approved" | "check_failed" | "discarded";
+  payload: AgentItemPayload;
+  text?: string | null;
+  edited: boolean;
+  person_id?: string | null;
+  person_name?: string | null;
+  resume_id?: string | null;
+  resume_name?: string | null;
+  check_message?: string | null;
+  created_at: string;
+  decided_at?: string | null;
+};
+
+export type AgentSuggestion = {
+  id: string;
+  application_id: string;
+  status_change_id: string;
+  kind: "follow_up" | "interview_event";
+  proposed_on?: string | null;
+  note?: string | null;
+  state: "waiting" | "approved" | "dismissed";
+  event_id?: string | null;
+  created_at: string;
+};
+
+export type AgentSummary = {
+  running: AgentRun | null;
+  runs: AgentRun[];
+  items: AgentItem[];
+  suggestions: AgentSuggestion[];
+  waiting_count: number;
+};
+
+export type SuggestionAction = {
+  action: "approve" | "dismiss";
+  date?: string;
+  time?: string;
+  interviewer?: string;
+  location_or_link?: string;
+};
+
+export class AgentRequestError extends Error {
+  status: number;
+  needs: string | null;
+
+  constructor(message: string, status: number, needs: string | null) {
+    super(message);
+    this.status = status;
+    this.needs = needs;
+  }
+}
+
+async function agentJson<T>(input: string, init?: RequestInit): Promise<T> {
+  const response = await apiFetch(input, init);
+  if (!response.ok) {
+    let detail = "Something went wrong. Please try again.";
+    let needs: string | null = null;
+    try {
+      const body = await response.json();
+      if (typeof body.detail === "string") {
+        detail = body.detail;
+      }
+      if (typeof body.needs === "string") {
+        needs = body.needs;
+      }
+    } catch {
+      // Keep the generic message.
+    }
+    throw new AgentRequestError(detail, response.status, needs);
+  }
+  return response.json();
+}
+
+export function getAgentStatus(): Promise<AgentStatus> {
+  return agentJson("/api/jobs/agent/status");
+}
+
+export function prepareApplication(
+  input: { link?: string; text?: string; application_id?: string },
+  signal?: AbortSignal,
+): Promise<PrepareResult> {
+  return agentJson("/api/jobs/agent/prepare", { ...jsonBody("POST", input), signal });
+}
+
+export function getAgentSummary(applicationId: string): Promise<AgentSummary> {
+  return agentJson(`/api/jobs/applications/${applicationId}/agent`);
+}
+
+export function startResearch(
+  applicationId: string,
+  input: { resume_id?: string | null; resume_text?: string | null },
+): Promise<AgentRun> {
+  return agentJson(`/api/jobs/applications/${applicationId}/agent/research`, jsonBody("POST", input));
+}
+
+export function startInterviewPrep(applicationId: string): Promise<AgentRun> {
+  return agentJson(`/api/jobs/applications/${applicationId}/agent/interview-prep`, { method: "POST" });
+}
+
+export function getAgentRun(runId: string): Promise<AgentRun> {
+  return agentJson(`/api/jobs/agent/runs/${runId}`);
+}
+
+export function cancelAgentRun(runId: string): Promise<AgentRun> {
+  return agentJson(`/api/jobs/agent/runs/${runId}/cancel`, { method: "POST" });
+}
+
+export function actOnAgentItem(itemId: string, action: "approve" | "discard" | "edit", text?: string): Promise<AgentItem> {
+  return agentJson(`/api/jobs/agent/items/${itemId}`, jsonBody("PATCH", { action, text: text ?? null }));
+}
+
+export function coverLetterUrl(itemId: string, format: "pdf" | "docx"): string {
+  return `/api/jobs/agent/items/${itemId}/cover-letter.${format}`;
+}
+
+export function actOnAgentSuggestion(
+  suggestionId: string,
+  action: SuggestionAction,
+): Promise<{ suggestion: AgentSuggestion; event: CalendarEvent | null }> {
+  return agentJson(`/api/jobs/agent/suggestions/${suggestionId}`, jsonBody("PATCH", action));
 }

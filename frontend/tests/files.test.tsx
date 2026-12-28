@@ -40,7 +40,7 @@ describe("files", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(container.querySelector("#files.files-compact")).toBeTruthy();
+    expect(container.querySelector("#files.files-section")).toBeTruthy();
     expect(container.querySelector("#termination-file")).toBeTruthy();
   });
 
@@ -74,13 +74,13 @@ describe("files", () => {
       await Promise.resolve();
     });
     expect(container.textContent).toContain("Loading files...");
-    expect(container.querySelector(".files-panel .field")).toBeTruthy();
-    expect(container.querySelector(".files-panel button.button")).toBeTruthy();
+    expect(container.querySelector(".files-section .field")).toBeTruthy();
+    expect(container.querySelector(".files-section button.button")).toBeTruthy();
     await act(async () => {
       release?.();
       await Promise.resolve();
     });
-    expect(container.querySelector(".files-panel .status-empty")?.textContent).toContain(
+    expect(container.querySelector(".files-section .status-empty")?.textContent).toContain(
       "No files uploaded yet.",
     );
   });
@@ -107,11 +107,11 @@ describe("files", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(container.querySelector(".files-panel .status-error")?.textContent).toContain(
+    expect(container.querySelector(".files-section .status-error")?.textContent).toContain(
       "Could not load files",
     );
     fail = false;
-    const retry = Array.from(container.querySelectorAll(".files-panel button")).find(
+    const retry = Array.from(container.querySelectorAll(".files-section button")).find(
       (button) => button.textContent === "Try again",
     );
     await act(async () => {
@@ -221,8 +221,8 @@ describe("files", () => {
     expect(container.textContent).toContain("agreement.pdf");
     expect(container.textContent).toContain("File uploaded.");
 
-    const deleteButton = Array.from(container.querySelectorAll("button")).find(
-      (button) => button.textContent === "Delete",
+    const deleteButton = Array.from(container.querySelectorAll("button")).find((button) =>
+      button.textContent?.startsWith("Delete"),
     );
     await act(async () => {
       deleteButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

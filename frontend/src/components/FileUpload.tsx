@@ -2,8 +2,14 @@ import { FormEvent, useEffect, useState } from "react";
 import { TerminationFile, deleteFile, listFiles, uploadFile } from "../api";
 import Button from "./shared/Button";
 import Field from "./shared/Field";
-import Panel from "./shared/Panel";
+import PageHeader from "./shared/PageHeader";
 import StatusMessage from "./shared/StatusMessage";
+import Table from "./shared/Table";
+
+function uploadedOn(value: string) {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-CA");
+}
 
 export default function FileUpload() {
   const [files, setFiles] = useState<TerminationFile[]>([]);
@@ -75,9 +81,13 @@ export default function FileUpload() {
   }
 
   return (
-    <Panel id="files" title="Termination files" className="files-panel files-compact">
+    <div id="files" className="files-section">
+      <PageHeader
+        title="Termination files"
+        description="Upload a signed or received file"
+      />
       <form className="files-form" onSubmit={handleSubmit}>
-        <Field id="termination-file" label="Upload a signed or received file">
+        <Field id="termination-file" label="File">
           <input
             id="termination-file"
             type="file"
@@ -93,25 +103,42 @@ export default function FileUpload() {
       {!loading && !loadFailed && files.length === 0 ? (
         <StatusMessage kind="empty" message="No files uploaded yet." />
       ) : null}
-      <ul className="file-list">
-        {files.map((file) => (
-          <li key={file.id}>
-            <div className="row">
-              <a href={`/api/files/${file.id}`} target="_blank" rel="noreferrer">
-                {file.original_name}
-              </a>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={Boolean(busy)}
-                onClick={() => handleDelete(file.id)}
-              >
-                Delete
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
+      {files.length > 0 ? (
+        <Table className="files-table" wrapClassName="files-table-wrap">
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Uploaded</th>
+              <th>
+                <span className="visually-hidden">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {files.map((file) => (
+              <tr key={file.id}>
+                <td data-label="File">
+                  <a href={`/api/files/${file.id}`} target="_blank" rel="noreferrer">
+                    {file.original_name}
+                  </a>
+                </td>
+                <td data-label="Uploaded">{uploadedOn(file.uploaded_at)}</td>
+                <td className="files-row-actions" data-label="Actions">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={Boolean(busy)}
+                    onClick={() => handleDelete(file.id)}
+                  >
+                    Delete
+                    <span className="visually-hidden"> {file.original_name}</span>
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      ) : null}
       {notice ? <StatusMessage kind="notice" message={notice} /> : null}
       {error ? (
         <StatusMessage
@@ -127,6 +154,6 @@ export default function FileUpload() {
           }
         />
       ) : null}
-    </Panel>
+    </div>
   );
 }

@@ -7,7 +7,7 @@ from uuid import uuid4
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 
-from backend.app import db, jobs_pdf, jobs_record
+from backend.app import db, jobs_agent, jobs_pdf, jobs_record
 from backend.app.api.events import to_utc
 from backend.app.api.people import local_time_zone
 from backend.app.emailer import MYEDD_URL
@@ -158,7 +158,9 @@ def create_application(payload: ApplicationIn) -> dict:
         )
         start_on = applied_on
     saved = db.save_application({**fields, "status": status, "applied_on": applied_on})
-    db.add_status_change(saved["id"], status, start_on, is_start=status != "Saved")
+    change = db.add_status_change(saved["id"], status, start_on, is_start=status != "Saved")
+    jobs_agent.link_prepare_run(payload.prepare_run_id, saved["id"])
+    jobs_agent.suggest_for_change(saved, change)
     return saved
 
 
@@ -184,6 +186,7 @@ def update_application(application_id: str, payload: ApplicationIn) -> dict:
     )
     if started and applied_on != existing["applied_on"]:
         db.move_start_change(application_id, applied_on)
+    jobs_agent.link_prepare_run(payload.prepare_run_id, application_id)
     return saved
 
 
@@ -200,7 +203,7 @@ def change_status(application_id: str, payload: StatusChangeIn) -> dict:
         _past_or_today(payload.changed_on, "The status date") if payload.changed_on else _today().isoformat()
     )
     is_start = status != "Saved" and not db.has_start_change(application_id)
-    db.add_status_change(application_id, status, changed_on, is_start=is_start)
+    change = db.add_status_change(application_id, status, changed_on, is_start=is_start)
     saved = db.save_application(
         {
             **application,
@@ -208,6 +211,7 @@ def change_status(application_id: str, payload: StatusChangeIn) -> dict:
             "applied_on": changed_on if is_start else application["applied_on"],
         }
     )
+    jobs_agent.suggest_for_change(saved, change)
     return _detail(saved)
 
 

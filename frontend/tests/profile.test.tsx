@@ -86,8 +86,8 @@ describe("profile", () => {
       await Promise.resolve();
     });
     const layout = container.querySelector(".page-layout");
-    expect(layout?.querySelector(".page-side .panel")).toBeTruthy();
-    expect(layout?.querySelector(".page-main .panel")).toBeTruthy();
+    expect(layout?.querySelector(".page-side .profile-section")).toBeTruthy();
+    expect(layout?.querySelector(".page-main #people")).toBeTruthy();
     expect(container.querySelector(".page-side .field")).toBeTruthy();
     expect(container.querySelector(".page-side button.button")).toBeTruthy();
   });

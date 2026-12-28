@@ -64,7 +64,7 @@ def wrap(text: str, width: float, size: float = FONT_SIZE) -> list[str]:
     return lines or [""]
 
 
-def _literal(text: str) -> str:
+def literal(text: str) -> str:
     out = []
     for byte in _encode(text):
         char = chr(byte)
@@ -89,7 +89,7 @@ class _Pages:
 
     def text(self, x: float, y: float, value: str, size: float = FONT_SIZE, bold: bool = False) -> None:
         font = "F2" if bold else "F1"
-        self.pages[-1].append(f"BT /{font} {size} Tf {x:.2f} {y:.2f} Td {_literal(value)} Tj ET")
+        self.pages[-1].append(f"BT /{font} {size} Tf {x:.2f} {y:.2f} Td {literal(value)} Tj ET")
 
     def rule(self, y: float, gray: float = 0.75) -> None:
         self.pages[-1].append(
@@ -152,12 +152,14 @@ def render(weeks: list[dict]) -> bytes:
     for number, ops in enumerate(pages.pages, start=1):
         label = f"Page {number} of {total}"
         ops.append(
-            f"BT /F1 8 Tf {PAGE_WIDTH - MARGIN - text_width(label, 8):.2f} {MARGIN - 14:.2f} Td {_literal(label)} Tj ET"
+            f"BT /F1 8 Tf {PAGE_WIDTH - MARGIN - text_width(label, 8):.2f} {MARGIN - 14:.2f} Td {literal(label)} Tj ET"
         )
-    return _assemble(pages.pages)
+    return assemble(pages.pages)
 
 
-def _assemble(pages: list[list[str]]) -> bytes:
+def assemble(
+    pages: list[list[str]], page_width: float = PAGE_WIDTH, page_height: float = PAGE_HEIGHT
+) -> bytes:
     objects: list[bytes] = []
     page_ids = []
     first_page_id = 5
@@ -172,7 +174,7 @@ def _assemble(pages: list[list[str]]) -> bytes:
         content = "\n".join(ops).encode("latin-1")
         objects.append(
             (
-                f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PAGE_WIDTH} {PAGE_HEIGHT}] "
+                f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page_width:g} {page_height:g}] "
                 f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {page_id + 1} 0 R >>"
             ).encode()
         )

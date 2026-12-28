@@ -10,6 +10,7 @@ import {
 import Button from "./shared/Button";
 import Field from "./shared/Field";
 import StatusMessage from "./shared/StatusMessage";
+import Table from "./shared/Table";
 
 const ACCEPT = ".pdf,.png,.jpg,.jpeg,.gif,.webp,.doc,.docx,.txt,.rtf,.odt";
 
@@ -121,8 +122,7 @@ export default function JobsResumes() {
       ) : null}
 
       {resumes.length > 0 ? (
-        <div className="jobs-table-wrap">
-          <table className="jobs-table">
+        <Table className="jobs-table" wrapClassName="jobs-table-wrap">
             <thead>
               <tr>
                 <th>File</th>
@@ -157,8 +157,7 @@ export default function JobsResumes() {
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+        </Table>
       ) : null}
     </div>
   );

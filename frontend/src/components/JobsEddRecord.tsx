@@ -16,6 +16,7 @@ import {
 import Button from "./shared/Button";
 import Field from "./shared/Field";
 import StatusMessage from "./shared/StatusMessage";
+import Table from "./shared/Table";
 
 type Props = {
   onOpenApplication?: (id: string) => void;
@@ -351,8 +352,7 @@ export default function JobsEddRecord({ onOpenApplication }: Props) {
             {week.rows.length === 0 ? (
               <p>No work-search activity this week.</p>
             ) : (
-              <div className="jobs-table-wrap">
-                <table className="jobs-table">
+              <Table className="jobs-table" wrapClassName="jobs-table-wrap">
                   <thead>
                     <tr>
                       {COLUMNS.map((column) => (
@@ -392,8 +392,7 @@ export default function JobsEddRecord({ onOpenApplication }: Props) {
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+              </Table>
             )}
           </section>
         );

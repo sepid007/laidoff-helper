@@ -195,7 +195,7 @@ describe("checklist datagrid", () => {
     installChecklistApi(defaultTasks());
     const container = await renderApp();
     const row = taskRows(container)[0];
-    expect(container.querySelector(".checklist-panel .button")).toBeTruthy();
+    expect(container.querySelector(".checklist-section .button")).toBeTruthy();
     expect(row.querySelector(".status-empty")?.textContent).toContain("No notes yet.");
   });
 
@@ -240,11 +240,11 @@ describe("checklist datagrid", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(container.querySelector(".checklist-panel .status-error")?.textContent).toContain(
+    expect(container.querySelector(".checklist-section .status-error")?.textContent).toContain(
       "Could not load checklist",
     );
     fail = false;
-    const retry = Array.from(container.querySelectorAll(".checklist-panel button")).find(
+    const retry = Array.from(container.querySelectorAll(".checklist-section button")).find(
       (button) => button.textContent === "Try again",
     );
     await act(async () => {

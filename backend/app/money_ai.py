@@ -47,7 +47,11 @@ def hide_account_numbers(text: str) -> str:
     return DIGIT_RUN_RE.sub(replace_run, hidden)
 
 
-def complete(system: str, user: str) -> str:
+def writing_configured() -> bool:
+    return _completer is not None or bool(os.environ.get("OPENAI_API_KEY", "").strip())
+
+
+def complete(system: str, user: str, timeout: float = 30) -> str:
     if _completer is not None:
         return _completer(system, user)
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
@@ -73,7 +77,7 @@ def complete(system: str, user: str) -> str:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with urllib.request.urlopen(request, timeout=max(1.0, timeout)) as response:
             body = json.loads(response.read().decode())
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         raise RuntimeError("Writing help failed") from exc

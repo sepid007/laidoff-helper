@@ -88,7 +88,25 @@ export default function App() {
   return (
     <>
       <NavBar onProfile={() => setProfileHidden(false)} />
-    <main>
+    <main
+      className={
+        section === "#profile"
+          ? "profile-page"
+          : section === "#files"
+            ? "files-page"
+            : section === "#checklist"
+              ? "checklist-page"
+              : section === "#journals"
+                ? "journals-page"
+                : section === "#calendar"
+                  ? "calendar-page"
+                  : section === "#money"
+                    ? "money-page"
+                    : section === "#people"
+                      ? "people-page"
+                      : undefined
+      }
+    >
       <header className="page-header">
         <h1>LaidOff Helper</h1>
         <p className="hint">Keep your profile, termination papers, and first-week tasks in one place.</p>
@@ -105,14 +123,11 @@ export default function App() {
       ) : null}
       <div className={profileHidden ? "page-layout profile-hidden" : "page-layout"}>
         <div id="profile" className="page-side" hidden={profileHidden || section !== "#profile"}>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => setProfileHidden(true)}
-          >
-            Hide profile
-          </Button>
-          <ProfileForm initial={profile} onSaved={setProfile} />
+          <ProfileForm
+            initial={profile}
+            onSaved={setProfile}
+            onHide={() => setProfileHidden(true)}
+          />
         </div>
         <div className="page-main" hidden={section === "#profile" && !profileHidden}>
           {profileHidden ? (

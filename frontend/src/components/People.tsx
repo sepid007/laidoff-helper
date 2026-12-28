@@ -17,8 +17,11 @@ import {
 } from "../api";
 import Button from "./shared/Button";
 import Field from "./shared/Field";
-import Panel from "./shared/Panel";
+import PageHeader from "./shared/PageHeader";
+import StatusLabel from "./shared/StatusLabel";
 import StatusMessage from "./shared/StatusMessage";
+import Table from "./shared/Table";
+import Tabs from "./shared/Tabs";
 
 type Props = {
   active?: boolean;
@@ -52,6 +55,10 @@ function addDays(start: string, days: number) {
   const date = new Date(`${start}T00:00:00`);
   date.setDate(date.getDate() + days);
   return date.toLocaleDateString("en-CA");
+}
+
+function emptyCell(value: string | null | undefined) {
+  return value ? value : <span className="table-empty">—</span>;
 }
 
 export default function People({ active = true }: Props) {
@@ -336,16 +343,17 @@ export default function People({ active = true }: Props) {
 
   if (!active) {
     return (
-      <Panel id="people-panel" title="People" className="people-section">
+      <div id="people-panel" className="people-section">
         <p className="hint">People stays ready when you come back.</p>
-      </Panel>
+      </div>
     );
   }
 
   return (
-    <Panel id="people-panel" title="People" className="people-section">
+    <div id="people-panel" className="people-section">
+      <PageHeader title="People" description="Keep contacts and follow-ups in one place." />
       {loading ? <StatusMessage kind="loading" message="Loading People..." /> : null}
-      {error ? <StatusMessage kind="error" message={error} /> : null}
+      {error ? <StatusMessage kind="error" className="error" message={error} /> : null}
       {notice ? <StatusMessage kind="notice" message={notice} /> : null}
 
       <div className="people-toolbar">
@@ -361,18 +369,7 @@ export default function People({ active = true }: Props) {
         </Button>
       </div>
 
-      <div className="people-tabs" role="tablist" aria-label="People tabs">
-        {TABS.map(([value, label]) => (
-          <Button
-            key={value}
-            type="button"
-            variant={tab === value ? "primary" : "secondary"}
-            onClick={() => setTab(value)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
+      <Tabs tabs={TABS} value={tab} onChange={setTab} label="People tabs" />
 
       {!loading && noneSaved ? (
         <StatusMessage kind="empty" message="There are no people yet." />
@@ -382,50 +379,106 @@ export default function People({ active = true }: Props) {
       ) : null}
 
       {!loading && people.length > 0 ? (
-        <div className="people-table-wrap">
-          <table className="people-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Company</th>
-                <th>Last contacted</th>
-                <th>How</th>
-                <th>Result</th>
-                <th>Next follow-up</th>
-                <th>Contact</th>
-                <th>Actions</th>
+        <Table className="people-table" wrapClassName="people-table-wrap">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Company</th>
+              <th scope="col">Last contacted</th>
+              <th scope="col">How</th>
+              <th scope="col">Result</th>
+              <th scope="col">Next follow-up</th>
+              <th scope="col">Contact</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {people.map((person) => (
+              <tr
+                key={person.id}
+                className="people-row"
+                tabIndex={0}
+                onClick={() => void openPerson(person.id)}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) {
+                    return;
+                  }
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    void openPerson(person.id);
+                  }
+                }}
+              >
+                <td data-label="Name">
+                  <span className="company-cell">
+                    <span className="company-mark" aria-hidden="true">
+                      {person.name.trim().charAt(0).toUpperCase() || "?"}
+                    </span>
+                    <span className="company-name">{person.name}</span>
+                  </span>
+                </td>
+                <td data-label="Company">{emptyCell(person.company)}</td>
+                <td data-label="Last contacted">{emptyCell(person.last_contacted)}</td>
+                <td data-label="How">{emptyCell(person.how)}</td>
+                <td data-label="Result">
+                  {person.result ? <StatusLabel status={person.result} /> : <span className="table-empty">—</span>}
+                </td>
+                <td data-label="Next follow-up">{emptyCell(person.next_follow_up)}</td>
+                <td data-label="Contact">
+                  {person.email || person.phone ? (
+                    <>
+                      {person.email ? (
+                        <a href={`mailto:${person.email}`} onClick={(event) => event.stopPropagation()}>
+                          {person.email}
+                        </a>
+                      ) : null}
+                      {person.email && person.phone ? " · " : null}
+                      {person.phone ? (
+                        <a href={`tel:${person.phone}`} onClick={(event) => event.stopPropagation()}>
+                          {person.phone}
+                        </a>
+                      ) : null}
+                    </>
+                  ) : (
+                    <span className="table-empty">—</span>
+                  )}
+                </td>
+                <td className="people-row-actions" data-label="Actions">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void openPerson(person.id);
+                    }}
+                  >
+                    Open {person.name}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      startEdit(person);
+                    }}
+                  >
+                    Edit {person.name}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void handleDeletePerson(person);
+                    }}
+                  >
+                    Delete {person.name}
+                  </Button>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {people.map((person) => (
-                <tr key={person.id} className="people-row">
-                  <td data-label="Name">{person.name}</td>
-                  <td data-label="Company">{person.company || ""}</td>
-                  <td data-label="Last contacted">{person.last_contacted || ""}</td>
-                  <td data-label="How">{person.how || ""}</td>
-                  <td data-label="Result">{person.result || ""}</td>
-                  <td data-label="Next follow-up">{person.next_follow_up || ""}</td>
-                  <td data-label="Contact">
-                    {person.email ? <a href={`mailto:${person.email}`}>{person.email}</a> : null}
-                    {person.email && person.phone ? " · " : null}
-                    {person.phone ? <a href={`tel:${person.phone}`}>{person.phone}</a> : null}
-                  </td>
-                  <td className="people-row-actions" data-label="Actions">
-                    <Button type="button" variant="secondary" onClick={() => void openPerson(person.id)}>
-                      Open {person.name}
-                    </Button>
-                    <Button type="button" variant="secondary" onClick={() => startEdit(person)}>
-                      Edit {person.name}
-                    </Button>
-                    <Button type="button" variant="danger" onClick={() => void handleDeletePerson(person)}>
-                      Delete {person.name}
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </Table>
       ) : null}
 
       <form className="people-form" onSubmit={(event) => void handleSavePerson(event)}>
@@ -645,6 +698,6 @@ export default function People({ active = true }: Props) {
           </div>
         </div>
       ) : null}
-    </Panel>
+    </div>
   );
 }

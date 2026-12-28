@@ -321,6 +321,7 @@ class ApplicationIn(BaseModel):
     status: str = "Saved"
     applied_on: str | None = None
     resume_id: str | None = None
+    prepare_run_id: str | None = None
 
 
 class ApplicationOut(BaseModel):
@@ -435,3 +436,121 @@ class CertificationOut(BaseModel):
     first_on: str | None = None
     upcoming: list[str] = []
     myedd_url: str
+
+
+class AgentStatusOut(BaseModel):
+    writing: bool
+    search: bool
+
+
+class AgentStepOut(BaseModel):
+    id: int
+    at: str
+    kind: str
+    section: str | None = None
+    detail: str
+    link: str | None = None
+
+
+class AgentRunOut(BaseModel):
+    id: str
+    application_id: str | None = None
+    kind: str
+    state: str
+    input_link: str | None = None
+    resume_id: str | None = None
+    resume_name: str | None = None
+    incomplete: list[str] = []
+    searches_used: int
+    max_searches: int
+    error: str | None = None
+    started_at: str
+    ended_at: str | None = None
+    steps: list[AgentStepOut] = []
+
+
+class PrepareIn(BaseModel):
+    link: str | None = None
+    text: str | None = None
+    application_id: str | None = None
+
+
+class PreparedFieldOut(BaseModel):
+    value: str | None = None
+    found: bool
+
+
+class FieldDifferenceOut(BaseModel):
+    field: str
+    saved: str | None = None
+    prepared: str | None = None
+
+
+class PrepareOut(BaseModel):
+    run: AgentRunOut
+    fields: dict[str, PreparedFieldOut] = {}
+    link_unreadable: bool = False
+    message: str | None = None
+    differences: list[FieldDifferenceOut] = []
+
+
+class ResearchIn(BaseModel):
+    resume_id: str | None = None
+    resume_text: str | None = None
+
+
+class AgentItemOut(BaseModel):
+    id: str
+    application_id: str
+    run_id: str
+    kind: str
+    state: str
+    payload: dict = {}
+    text: str | None = None
+    edited: bool = False
+    person_id: str | None = None
+    person_name: str | None = None
+    resume_id: str | None = None
+    resume_name: str | None = None
+    check_message: str | None = None
+    created_at: str
+    decided_at: str | None = None
+
+
+class AgentSuggestionOut(BaseModel):
+    id: str
+    application_id: str
+    status_change_id: str
+    kind: str
+    proposed_on: str | None = None
+    note: str | None = None
+    state: str
+    event_id: str | None = None
+    created_at: str
+    decided_at: str | None = None
+
+
+class AgentSummaryOut(BaseModel):
+    running: AgentRunOut | None = None
+    runs: list[AgentRunOut] = []
+    items: list[AgentItemOut] = []
+    suggestions: list[AgentSuggestionOut] = []
+    waiting_count: int = 0
+
+
+class ItemActionIn(BaseModel):
+    action: str = ""
+    text: str | None = None
+
+
+class SuggestionActionIn(BaseModel):
+    action: str = ""
+    date: str | None = None
+    time: str | None = None
+    interviewer: str | None = None
+    location_or_link: str | None = None
+
+
+class SuggestionResultOut(BaseModel):
+    suggestion: AgentSuggestionOut
+    event: EventOut | None = None
