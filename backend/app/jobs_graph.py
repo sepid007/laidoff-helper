@@ -376,7 +376,7 @@ def run_research(run: dict, application: dict, resume: str, profile: dict | None
     ctx = jobs_tools.AgentContext(runner, application, resume, profile or {}, run)
     db.update_agent_run(run["id"], research_mode="agent")
     agent_tracing.set_mask_values(resume=resume, profile=profile or {}, people_names=[])
-    handler = agent_tracing.handler_for_run(run["id"], application["id"])
+    handler = agent_tracing.handler_for_run(run["id"], application["id"], resume_text=resume)
     config: dict[str, Any] = {"recursion_limit": 150, "metadata": {"run_id": run["id"], "application_id": application["id"]}}
     if handler is not None:
         config["callbacks"] = [handler]

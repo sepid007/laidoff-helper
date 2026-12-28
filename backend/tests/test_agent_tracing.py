@@ -112,7 +112,7 @@ def test_no_keys_means_no_handler(agent: TestClient) -> None:
     assert agent.get("/api/jobs/agent/status").json()["tracing"] is False
 
 
-def test_capturing_handler_sees_masked_values(agent: TestClient) -> None:
+def test_tracing_is_off_for_a_run_that_uses_a_resume(agent: TestClient) -> None:
     capture = Capture()
     agent_tracing.set_handler_factory(lambda: capture)
     jobs_graph.set_chat_model(
@@ -126,11 +126,15 @@ def test_capturing_handler_sees_masked_values(agent: TestClient) -> None:
     saved = ready_app(agent)
     run = run_of(agent, research(agent, saved["id"])["id"])
     assert run["state"] == "finished"
-    blob = "\n".join(capture.seen)
-    assert blob
-    assert "Alex Rivera" not in blob
-    assert "alex.rivera@example.com" not in blob
-    assert "Built 14 SQL dashboards" not in blob
+    assert capture.seen == []
+    assert agent_tracing.handler_for_run("run", "app", resume_text=RESUME) is None
+
+
+def test_handler_is_available_when_a_run_has_no_resume() -> None:
+    capture = Capture()
+    agent_tracing.set_handler_factory(lambda: capture)
+    handler = agent_tracing.handler_for_run("run", "app", resume_text="")
+    assert handler is not None
 
 
 def test_raising_handler_does_not_fail_the_run(agent: TestClient) -> None:

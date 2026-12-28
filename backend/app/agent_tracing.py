@@ -165,8 +165,10 @@ for _name in _CALLBACKS:
     setattr(_SafeHandler, _name, _callback(_name))
 
 
-def handler_for_run(run_id: str, application_id: str) -> Any | None:
+def handler_for_run(run_id: str, application_id: str, *, resume_text: str = "") -> Any | None:
     try:
+        if (resume_text or "").strip():
+            return None
         if _handler_factory is not None:
             handler = _handler_factory()
             return _SafeHandler(handler) if handler is not None else None
