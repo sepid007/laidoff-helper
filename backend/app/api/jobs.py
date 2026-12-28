@@ -7,7 +7,7 @@ from uuid import uuid4
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 
-from backend.app import db, jobs_agent, jobs_pdf, jobs_record
+from backend.app import db, jobs_agent, jobs_pdf, jobs_record, resume_files
 from backend.app.api.events import to_utc
 from backend.app.api.people import local_time_zone
 from backend.app.emailer import MYEDD_URL
@@ -237,13 +237,12 @@ def list_resumes() -> dict:
 @router.post("/jobs/resumes", response_model=ResumeOut, status_code=201)
 async def upload_resume(file: UploadFile = File(...)) -> dict:
     _gate()
-    original_name = Path(file.filename or "").name
+    original_name = resume_files.safe_original_name(file.filename)
     extension = Path(original_name).suffix.lower()
-    if not original_name or extension not in db.ALLOWED_EXTENSIONS:
-        raise HTTPException(
-            status_code=400,
-            detail="That file could not be added. Use a PDF, image, or common document.",
-        )
+    if not original_name:
+        raise HTTPException(status_code=400, detail=resume_files.UNSAFE_NAME_MESSAGE)
+    if extension not in resume_files.RESUME_EXTENSIONS:
+        raise HTTPException(status_code=400, detail=resume_files.READABLE_TYPES_MESSAGE)
     content = await file.read()
     if not content:
         raise HTTPException(
@@ -255,13 +254,15 @@ async def upload_resume(file: UploadFile = File(...)) -> dict:
             status_code=400,
             detail="That file could not be added because it is larger than 10 MB.",
         )
+    if not resume_files.signature_matches(extension, content):
+        raise HTTPException(status_code=400, detail=resume_files.SIGNATURE_MESSAGE)
     resume_id = uuid4().hex
     saved = db.insert_resume(
         {
             "id": resume_id,
             "original_name": original_name,
-            "stored_name": f"{resume_id}{extension}",
-            "content_type": file.content_type,
+            "stored_name": resume_files.stored_resume_name(resume_id, extension),
+            "content_type": resume_files.resume_media_type(extension),
             "size_bytes": len(content),
             "uploaded_at": db.utc_now(),
         },

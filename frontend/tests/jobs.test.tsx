@@ -528,6 +528,7 @@ describe("jobs resumes", () => {
       }
       return undefined;
     });
+    expect(container.textContent).toContain("PDF, Word (.docx), OpenDocument, RTF, or text, up to 10 MB.");
     const input = field(container, "resume-file");
     const file = new File(["hello"], "resume-v3.pdf", { type: "application/pdf" });
     Object.defineProperty(input, "files", { value: [file], configurable: true });

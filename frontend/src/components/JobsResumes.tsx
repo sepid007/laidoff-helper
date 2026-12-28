@@ -12,7 +12,7 @@ import Field from "./shared/Field";
 import StatusMessage from "./shared/StatusMessage";
 import Table from "./shared/Table";
 
-const ACCEPT = ".pdf,.png,.jpg,.jpeg,.gif,.webp,.doc,.docx,.txt,.rtf,.odt";
+const ACCEPT = ".pdf,.docx,.odt,.rtf,.txt";
 
 function uploadedOn(value: string) {
   const parsed = new Date(value);
@@ -109,7 +109,7 @@ export default function JobsResumes() {
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
           />
         </Field>
-        <p className="hint">PDF, image, or common document, up to 10 MB.</p>
+        <p className="hint">PDF, Word (.docx), OpenDocument, RTF, or text, up to 10 MB.</p>
         <div className="jobs-actions">
           <Button type="button" disabled={uploading} onClick={() => void handleUpload()}>
             Upload resume

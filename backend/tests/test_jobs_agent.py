@@ -551,10 +551,12 @@ def test_research_needs_a_resume_with_text(agent: TestClient) -> None:
     response = agent.post(f"/api/jobs/applications/{saved['id']}/agent/research", json={})
     assert response.status_code == 422
     assert response.json()["needs"] == "resume"
-    image = agent.post(
+    blank = agent.post(
         "/api/jobs/resumes",
-        files={"file": ("resume.png", b"\x89PNG fake image", "image/png")},
-    ).json()
+        files={"file": ("resume.pdf", b"%PDF-1.4\n% no extractable text", "application/pdf")},
+    )
+    assert blank.status_code == 201, blank.text
+    image = blank.json()
     response = agent.post(f"/api/jobs/applications/{saved['id']}/agent/research", json={})
     assert response.status_code == 422
     assert response.json()["needs"] == "resume_text"

@@ -238,8 +238,8 @@ def upload_resume(client: TestClient, name: str = "resume.pdf", content: bytes =
 
 def test_resume_versions_and_main(client: TestClient) -> None:
     ready(client)
-    first = upload_resume(client, "resume-v1.pdf", b"version one")
-    second = upload_resume(client, "resume-v2.pdf", b"version two")
+    first = upload_resume(client, "resume-v1.pdf", b"%PDF-1.4 version one")
+    second = upload_resume(client, "resume-v2.pdf", b"%PDF-1.4 version two")
     assert first["is_main"] is True
     assert second["is_main"] is False
 
@@ -250,10 +250,11 @@ def test_resume_versions_and_main(client: TestClient) -> None:
 
     download = client.get(f"/api/jobs/resumes/{first['id']}")
     assert download.status_code == 200
-    assert download.content == b"version one"
+    assert download.content == b"%PDF-1.4 version one"
 
     bad_type = client.post("/api/jobs/resumes", files={"file": ("resume.exe", b"x", "application/octet-stream")})
     assert bad_type.status_code == 400
+    assert "can only read" in bad_type.json()["detail"]
     empty = client.post("/api/jobs/resumes", files={"file": ("resume.pdf", b"", "application/pdf")})
     assert empty.status_code == 400
     large = client.post(
