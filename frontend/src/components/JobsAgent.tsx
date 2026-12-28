@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   AgentItem,
+  AgentQuestion,
   AgentRequestError,
   AgentRun,
   AgentStatus,
@@ -10,6 +11,7 @@ import {
   JobApplicationDetail,
   ResumeVersion,
   actOnAgentItem,
+  actOnAgentQuestion,
   actOnAgentSuggestion,
   cancelAgentRun,
   coverLetterUrl,
@@ -26,8 +28,20 @@ export const NOT_SET_UP = "The job agent is not set up. You can still add and ed
 const SEARCH_NOT_SET_UP = "Web search is not set up.";
 const POLL_MS = 2000;
 
+const ACTION_LABELS: Record<string, string> = {
+  search_web: "Searched the web",
+  open_page: "Opened a page",
+  search_my_people: "Looked through People",
+  read_job_posting: "Read the job posting",
+  read_resume: "Read your resume",
+  record_finding: "Recorded a finding",
+  ask_user: "Asked you a question",
+  finish: "Finished",
+};
+
 const SECTION_LABELS: Record<string, string> = {
   fields: "Application fields",
+  people_known: "People you know",
   referral: "Referral requests",
   comparison: "Resume comparison",
   cover_letter: "Cover letter",
@@ -122,6 +136,26 @@ export function stepText(step: AgentStep) {
 }
 
 function StepLine({ step }: { step: AgentStep }) {
+  if (step.action) {
+    const input = step.input ?? "";
+    const linked = /^https?:\/\//.test(input);
+    return (
+      <li>
+        <time dateTime={step.at}>{formatTime(step.at)}</time> {ACTION_LABELS[step.action] ?? step.action}{" "}
+        {linked ? (
+          <a href={input} target="_blank" rel="noopener noreferrer">
+            {input}
+          </a>
+        ) : (
+          input
+        )}
+        <span> Reason: {step.reason || "No reason given"}</span>
+        <span> {step.detail}</span>
+        {step.outcome === "refused" ? <span> Refused</span> : null}
+        {step.outcome === "rejected" ? <span> Rejected</span> : null}
+      </li>
+    );
+  }
   const prefix = stepPrefix(step);
   const linked = step.link && prefix.endsWith(": ");
   return (
@@ -217,6 +251,9 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
   const [interviewFields, setInterviewFields] = useState<Record<string, InterviewFields>>({});
   const [showLog, setShowLog] = useState(false);
   const [openRun, setOpenRun] = useState<AgentRun | null>(null);
+  const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
+  const [editingAnswer, setEditingAnswer] = useState<string | null>(null);
+  const [questionErrors, setQuestionErrors] = useState<Record<string, string>>({});
 
   async function load(showLoading = true) {
     if (showLoading) {
@@ -412,6 +449,25 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
       setNotice(result.event ? `Added to Calendar: ${result.event.title}.` : "Suggestion dismissed.");
     } catch (err) {
       setError(message(err, "Could not update that suggestion"));
+    }
+  }
+
+  async function handleQuestion(question: AgentQuestion, action: "answer" | "skip") {
+    setQuestionErrors((current) => ({ ...current, [question.id]: "" }));
+    try {
+      const saved = await actOnAgentQuestion(question.id, action, answerDrafts[question.id] ?? question.answer ?? "");
+      setSummary((current) => {
+        if (!current) {
+          return current;
+        }
+        const questions = (current.questions ?? [])
+          .map((entry) => (entry.id === saved.id ? saved : entry))
+          .filter((entry) => entry.state !== "skipped");
+        return { ...current, questions };
+      });
+      setEditingAnswer(null);
+    } catch (err) {
+      setQuestionErrors((current) => ({ ...current, [question.id]: message(err, "Could not update that question") }));
     }
   }
 
@@ -611,6 +667,7 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
       <article className="agent-card" key={item.id}>
         <h6>{label}</h6>
         {stateLabel(item)}
+        {item.payload.incomplete_reason ? <p>Incomplete: {item.payload.incomplete_reason}</p> : null}
         {facts.length === 0 ? (
           <p>Not found</p>
         ) : (
@@ -618,6 +675,12 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
             {facts.map((fact, index) => (
               <li key={index}>
                 <p>{fact.statement}</p>
+                {fact.supporting_text ? (
+                  <>
+                    <p>Supporting text</p>
+                    <blockquote className="agent-quote">{fact.supporting_text}</blockquote>
+                  </>
+                ) : null}
                 <p className="hint">
                   <SourceLink url={fact.source_url} title={fact.source_title} /> ·{" "}
                   {fact.date_kind === "published" ? "Published" : "Date read"} {fact.date}
@@ -649,6 +712,12 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
                   ) : null}
                 </p>
                 <p>{report.summary}</p>
+                {report.supporting_text ? (
+                  <>
+                    <p>Supporting text</p>
+                    <blockquote className="agent-quote">{report.supporting_text}</blockquote>
+                  </>
+                ) : null}
                 <p className="hint">
                   <SourceLink url={report.source_url} title={report.source_title} /> ·{" "}
                   {report.date_kind === "published" && report.date ? `Published ${report.date}` : "Date not shown"}
@@ -676,6 +745,12 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
                 <p>
                   <strong>{lead.name}</strong> · {lead.title}
                 </p>
+                {lead.supporting_text ? (
+                  <>
+                    <p>Supporting text</p>
+                    <blockquote className="agent-quote">{lead.supporting_text}</blockquote>
+                  </>
+                ) : null}
                 <p className="hint">
                   <SourceLink url={lead.source_url} />
                   {lead.from_search_result ? " · From search results; page not opened" : null}
@@ -802,6 +877,8 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
     );
   }
 
+  const peopleKnown = ofKind("people_known");
+  const agentQuestions = summary?.questions ?? [];
   const referrals = ofKind("referral_request");
   const comparisons = ofKind("comparison");
   const letters = ofKind("cover_letter");
@@ -834,6 +911,9 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
               <p>
                 {running.kind === "interview_prep" ? "Preparing practice questions…" : "Researching…"}{" "}
                 {searchesUsed(running)}
+                {running.kind === "research"
+                  ? ` · ${running.actions_used ?? 0} of ${running.max_actions ?? 60} actions`
+                  : ""}
               </p>
               {running.steps.length > 0 ? <p className="hint">{stepText(running.steps[running.steps.length - 1])}</p> : null}
               <div className="jobs-actions">
@@ -901,6 +981,98 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
       ) : null}
 
       {stopped ? <StatusMessage kind={stopped.kind} message={stopped.text} /> : null}
+      {lastRun?.research_mode === "standard" && lastRun.agent_failure ? (
+        <StatusMessage
+          kind="notice"
+          message={`The agent stopped working, so the standard research steps were used. ${lastRun.agent_failure}`}
+        />
+      ) : null}
+
+      {agentQuestions.length > 0 ? (
+        <div className="agent-section">
+          <h5>Questions from the agent</h5>
+          {agentQuestions.map((question) => {
+            const editing = question.state === "waiting" || editingAnswer === question.id;
+            return (
+              <article className="agent-card" key={question.id}>
+                <p>{question.question}</p>
+                {question.state === "answered" && !editing ? <p>{question.answer}</p> : null}
+                {editing ? (
+                  <>
+                    <Field id={`agent-question-${question.id}`} label="Your answer">
+                      <textarea
+                        id={`agent-question-${question.id}`}
+                        rows={3}
+                        value={answerDrafts[question.id] ?? question.answer ?? ""}
+                        onChange={(event) =>
+                          setAnswerDrafts((current) => ({ ...current, [question.id]: event.target.value }))
+                        }
+                      />
+                    </Field>
+                    <p className="hint">Your answer is used the next time you run Research and drafts.</p>
+                    <div className="jobs-actions">
+                      <Button type="button" onClick={() => void handleQuestion(question, "answer")}>
+                        Answer
+                      </Button>
+                      {question.state === "waiting" ? (
+                        <Button type="button" variant="secondary" onClick={() => void handleQuestion(question, "skip")}>
+                          Skip
+                        </Button>
+                      ) : null}
+                    </div>
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setEditingAnswer(question.id);
+                      setAnswerDrafts((current) => ({ ...current, [question.id]: question.answer ?? "" }));
+                    }}
+                  >
+                    Edit answer
+                  </Button>
+                )}
+                {questionErrors[question.id] ? <StatusMessage kind="error" message={questionErrors[question.id]} /> : null}
+              </article>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {peopleKnown.length > 0 ? (
+        <div className="agent-section">
+          <h5>People you know</h5>
+          {peopleKnown.map((item) => {
+            const people = item.payload.people ?? [];
+            return (
+              <article className="agent-card" key={item.id}>
+                {stateLabel(item)}
+                {people.length === 0 ? (
+                  <p>Not found.</p>
+                ) : (
+                  <ul className="agent-list">
+                    {people.map((person) => (
+                      <li key={person.person_id}>
+                        <p>
+                          <strong>{person.name}</strong>
+                          {person.company ? ` · ${person.company}` : ""}
+                        </p>
+                        {person.how_known ? <p className="hint">{person.how_known}</p> : null}
+                        <p>{person.statement}</p>
+                        {person.supporting_text ? (
+                          <blockquote className="agent-quote">{person.supporting_text}</blockquote>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {itemActions(item, "People you know")}
+              </article>
+            );
+          })}
+        </div>
+      ) : null}
 
       {!loading && summary && runs.length === 0 && items.length === 0 ? (
         <StatusMessage kind="empty" message="No research yet. Click Research and drafts to start." />
@@ -974,6 +1146,7 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
                   <p>
                     <strong>{RUN_KIND_LABELS[run.kind]}</strong> · {formatStart(run.started_at)} ·{" "}
                     {STATE_LABELS[run.state]} · {searchesUsed(run)}
+                    {run.finish_reason ? ` · Finished: ${run.finish_reason}` : ""}
                   </p>
                   <Button
                     type="button"

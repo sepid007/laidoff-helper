@@ -441,6 +441,7 @@ class CertificationOut(BaseModel):
 class AgentStatusOut(BaseModel):
     writing: bool
     search: bool
+    tracing: bool = False
 
 
 class AgentStepOut(BaseModel):
@@ -450,6 +451,10 @@ class AgentStepOut(BaseModel):
     section: str | None = None
     detail: str
     link: str | None = None
+    action: str | None = None
+    input: str | None = None
+    reason: str | None = None
+    outcome: str | None = None
 
 
 class AgentRunOut(BaseModel):
@@ -463,6 +468,11 @@ class AgentRunOut(BaseModel):
     incomplete: list[str] = []
     searches_used: int
     max_searches: int
+    max_actions: int = 60
+    research_mode: str | None = None
+    agent_failure: str | None = None
+    finish_reason: str | None = None
+    actions_used: int = 0
     error: str | None = None
     started_at: str
     ended_at: str | None = None
@@ -530,11 +540,29 @@ class AgentSuggestionOut(BaseModel):
     decided_at: str | None = None
 
 
+class AgentQuestionOut(BaseModel):
+    id: str
+    application_id: str
+    run_id: str
+    question: str
+    reason: str | None = None
+    state: str
+    answer: str | None = None
+    asked_at: str
+    answered_at: str | None = None
+
+
+class QuestionActionIn(BaseModel):
+    action: str = ""
+    answer: str | None = None
+
+
 class AgentSummaryOut(BaseModel):
     running: AgentRunOut | None = None
     runs: list[AgentRunOut] = []
     items: list[AgentItemOut] = []
     suggestions: list[AgentSuggestionOut] = []
+    questions: list[AgentQuestionOut] = []
     waiting_count: int = 0
 
 

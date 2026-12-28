@@ -385,6 +385,55 @@ def init_db() -> None:
         }
         if "email" not in columns:
             connection.execute("ALTER TABLE profile ADD COLUMN email TEXT")
+        _add_agent_columns(connection)
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS agent_questions (
+                id TEXT PRIMARY KEY,
+                application_id TEXT NOT NULL REFERENCES jobs_applications(id) ON DELETE CASCADE,
+                run_id TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+                question TEXT NOT NULL,
+                reason TEXT,
+                state TEXT NOT NULL,
+                answer TEXT,
+                asked_at TEXT NOT NULL,
+                answered_at TEXT,
+                given_to TEXT NOT NULL DEFAULT '[]'
+            );
+            CREATE INDEX IF NOT EXISTS agent_questions_by_application
+                ON agent_questions (application_id, asked_at DESC);
+            """
+        )
+
+
+def _add_columns(connection: sqlite3.Connection, table: str, columns: dict[str, str]) -> None:
+    existing = {row[1] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()}
+    for name, declaration in columns.items():
+        if name not in existing:
+            connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {declaration}")
+
+
+def _add_agent_columns(connection: sqlite3.Connection) -> None:
+    _add_columns(
+        connection,
+        "agent_runs",
+        {
+            "research_mode": "TEXT",
+            "agent_failure": "TEXT",
+            "finish_reason": "TEXT",
+            "actions_used": "INTEGER NOT NULL DEFAULT 0",
+        },
+    )
+    _add_columns(
+        connection,
+        "agent_run_steps",
+        {
+            "action": "TEXT",
+            "input": "TEXT",
+            "reason": "TEXT",
+            "outcome": "TEXT",
+        },
+    )
 
 
 def _make_follow_up_contact_optional(connection: sqlite3.Connection) -> None:
@@ -1628,6 +1677,7 @@ def is_certification_event(event_id: str) -> bool:
 
 
 AGENT_RESEARCH_KINDS = (
+    "people_known",
     "referral_request",
     "comparison",
     "cover_letter",
@@ -1692,6 +1742,10 @@ _AGENT_RUN_COLUMNS = {
     "cancel_requested",
     "error",
     "ended_at",
+    "research_mode",
+    "agent_failure",
+    "finish_reason",
+    "actions_used",
 }
 
 
@@ -1747,15 +1801,24 @@ def fail_running_agent_runs(message: str) -> int:
 
 
 def add_agent_step(
-    run_id: str, at: str, kind: str, detail: str, section: str | None = None, link: str | None = None
+    run_id: str,
+    at: str,
+    kind: str,
+    detail: str,
+    section: str | None = None,
+    link: str | None = None,
+    action: str | None = None,
+    input: str | None = None,
+    reason: str | None = None,
+    outcome: str | None = None,
 ) -> dict:
     with connect() as connection:
         cursor = connection.execute(
             """
-            INSERT INTO agent_run_steps (run_id, at, kind, section, detail, link)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO agent_run_steps (run_id, at, kind, section, detail, link, action, input, reason, outcome)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (run_id, at, kind, section, detail, link),
+            (run_id, at, kind, section, detail, link, action, input, reason, outcome),
         )
     return {
         "id": cursor.lastrowid,
@@ -1765,6 +1828,10 @@ def add_agent_step(
         "section": section,
         "detail": detail,
         "link": link,
+        "action": action,
+        "input": input,
+        "reason": reason,
+        "outcome": outcome,
     }
 
 
@@ -1864,6 +1931,80 @@ def delete_open_agent_items(application_id: str, kinds: tuple[str, ...]) -> int:
             (application_id, *kinds),
         )
     return cursor.rowcount
+
+
+def _question_row(row: sqlite3.Row) -> dict:
+    item = dict(row)
+    item["given_to"] = json.loads(item["given_to"] or "[]")
+    return item
+
+
+def insert_agent_question(record: dict) -> dict:
+    payload = {
+        "id": uuid.uuid4().hex,
+        "reason": None,
+        "state": "waiting",
+        "answer": None,
+        "asked_at": utc_now(),
+        "answered_at": None,
+        "given_to": "[]",
+        **record,
+    }
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO agent_questions (
+                id, application_id, run_id, question, reason, state, answer, asked_at, answered_at, given_to
+            ) VALUES (
+                :id, :application_id, :run_id, :question, :reason, :state, :answer, :asked_at, :answered_at, :given_to
+            )
+            """,
+            payload,
+        )
+    saved = get_agent_question(payload["id"])
+    assert saved is not None
+    return saved
+
+
+def get_agent_question(question_id: str) -> dict | None:
+    with connect() as connection:
+        row = connection.execute("SELECT * FROM agent_questions WHERE id = ?", (question_id,)).fetchone()
+    return _question_row(row) if row else None
+
+
+def list_agent_questions(application_id: str, states: tuple[str, ...] = ("waiting", "answered")) -> list[dict]:
+    placeholders = ", ".join("?" for _ in states)
+    with connect() as connection:
+        rows = connection.execute(
+            f"""
+            SELECT * FROM agent_questions
+            WHERE application_id = ? AND state IN ({placeholders})
+            ORDER BY asked_at DESC, rowid DESC
+            """,
+            (application_id, *states),
+        ).fetchall()
+    return [_question_row(row) for row in rows]
+
+
+def update_agent_question(question_id: str, **fields: object) -> dict:
+    allowed = {"state", "answer", "answered_at", "given_to"}
+    values = {}
+    for key, value in fields.items():
+        if key not in allowed:
+            raise ValueError(f"Unknown question field {key}")
+        if key == "given_to":
+            value = json.dumps(value)
+        values[key] = value
+    if values:
+        assignments = ", ".join(f"{key} = :{key}" for key in values)
+        with connect() as connection:
+            connection.execute(
+                f"UPDATE agent_questions SET {assignments} WHERE id = :question_id",
+                {**values, "question_id": question_id},
+            )
+    saved = get_agent_question(question_id)
+    assert saved is not None
+    return saved
 
 
 def count_waiting_agent_items(application_id: str, kinds: tuple[str, ...] = AGENT_RESEARCH_KINDS) -> int:

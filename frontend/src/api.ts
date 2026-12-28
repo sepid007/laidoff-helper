@@ -908,7 +908,7 @@ export function saveCertification(enabled: boolean, firstOn?: string): Promise<C
   return jobsJson("/api/jobs/certification", jsonBody("PUT", { enabled, first_on: firstOn ?? null }));
 }
 
-export type AgentStatus = { writing: boolean; search: boolean };
+export type AgentStatus = { writing: boolean; search: boolean; tracing?: boolean };
 
 export type AgentRunState = "running" | "finished" | "search_limit" | "time_limit" | "cancelled" | "failed";
 
@@ -919,6 +919,10 @@ export type AgentStep = {
   section?: string | null;
   detail: string;
   link?: string | null;
+  action?: string | null;
+  input?: string | null;
+  reason?: string | null;
+  outcome?: string | null;
 };
 
 export type AgentRun = {
@@ -932,6 +936,11 @@ export type AgentRun = {
   incomplete: string[];
   searches_used: number;
   max_searches: number;
+  max_actions?: number;
+  research_mode?: "agent" | "standard" | null;
+  agent_failure?: string | null;
+  finish_reason?: string | null;
+  actions_used?: number;
   error?: string | null;
   started_at: string;
   ended_at?: string | null;
@@ -964,6 +973,7 @@ export type SourcedFact = {
   source_title?: string;
   date: string;
   date_kind: "published" | "read";
+  supporting_text?: string;
 };
 
 export type InterviewReport = {
@@ -973,9 +983,35 @@ export type InterviewReport = {
   source_title?: string;
   date?: string | null;
   date_kind: "published" | "not_shown";
+  supporting_text?: string;
 };
 
-export type RecruiterLead = { name: string; title: string; source_url: string; from_search_result: boolean };
+export type RecruiterLead = {
+  name: string;
+  title: string;
+  source_url: string;
+  from_search_result: boolean;
+  supporting_text?: string;
+};
+
+export type KnownPerson = {
+  person_id: string;
+  name: string;
+  company?: string | null;
+  how_known?: string | null;
+  statement: string;
+  supporting_text?: string;
+};
+
+export type AgentQuestion = {
+  id: string;
+  run_id: string;
+  question: string;
+  state: "waiting" | "answered" | "skipped";
+  answer?: string | null;
+  asked_at: string;
+  answered_at?: string | null;
+};
 
 export type PracticeQuestion = {
   question: string;
@@ -993,14 +1029,25 @@ export type AgentItemPayload = {
   reports?: InterviewReport[];
   leads?: RecruiterLead[];
   questions?: PracticeQuestion[];
+  people?: KnownPerson[];
   not_found?: boolean;
+  made_by?: "agent" | "standard";
+  incomplete_reason?: string;
 };
 
 export type AgentItem = {
   id: string;
   application_id: string;
   run_id: string;
-  kind: "referral_request" | "comparison" | "cover_letter" | "research" | "interview_reports" | "recruiter" | "practice_questions";
+  kind:
+    | "referral_request"
+    | "comparison"
+    | "cover_letter"
+    | "research"
+    | "interview_reports"
+    | "recruiter"
+    | "people_known"
+    | "practice_questions";
   state: "waiting" | "approved" | "check_failed" | "discarded";
   payload: AgentItemPayload;
   text?: string | null;
@@ -1031,6 +1078,7 @@ export type AgentSummary = {
   runs: AgentRun[];
   items: AgentItem[];
   suggestions: AgentSuggestion[];
+  questions?: AgentQuestion[];
   waiting_count: number;
 };
 
@@ -1110,6 +1158,10 @@ export function cancelAgentRun(runId: string): Promise<AgentRun> {
 
 export function actOnAgentItem(itemId: string, action: "approve" | "discard" | "edit", text?: string): Promise<AgentItem> {
   return agentJson(`/api/jobs/agent/items/${itemId}`, jsonBody("PATCH", { action, text: text ?? null }));
+}
+
+export function actOnAgentQuestion(id: string, action: "answer" | "skip", answer?: string): Promise<AgentQuestion> {
+  return agentJson(`/api/jobs/agent/questions/${id}`, jsonBody("PATCH", { action, answer: answer ?? null }));
 }
 
 export function coverLetterUrl(itemId: string, format: "pdf" | "docx"): string {

@@ -5,11 +5,12 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse, Response
 
-from backend.app import agent_web, db, jobs_agent, jobs_letter, money_ai
+from backend.app import agent_tracing, agent_web, db, jobs_agent, jobs_letter, money_ai
 from backend.app.api.events import event_out, validated_event
 from backend.app.api.people import local_time_zone
 from backend.app.models import (
     AgentItemOut,
+    AgentQuestionOut,
     AgentRunOut,
     AgentStatusOut,
     AgentSummaryOut,
@@ -17,6 +18,7 @@ from backend.app.models import (
     ItemActionIn,
     PrepareIn,
     PrepareOut,
+    QuestionActionIn,
     ResearchIn,
     SuggestionActionIn,
     SuggestionResultOut,
@@ -64,7 +66,11 @@ def _agent_error(exc: jobs_agent.AgentError) -> JSONResponse:
 @router.get("/jobs/agent/status", response_model=AgentStatusOut)
 def agent_status() -> dict:
     _gate()
-    return {"writing": money_ai.writing_configured(), "search": agent_web.search_configured()}
+    return {
+        "writing": money_ai.writing_configured(),
+        "search": agent_web.search_configured(),
+        "tracing": agent_tracing.tracing_configured(),
+    }
 
 
 @router.post("/jobs/agent/prepare", response_model=PrepareOut)
@@ -99,8 +105,37 @@ def agent_summary(application_id: str) -> dict:
         "runs": [jobs_agent.run_out(run, with_steps=False) for run in db.list_agent_runs(application_id)],
         "items": [jobs_agent.item_out(item, profile) for item in db.list_agent_items(application_id)],
         "suggestions": db.list_agent_suggestions(application_id),
+        "questions": [
+            {key: question[key] for key in ("id", "application_id", "run_id", "question", "reason", "state", "answer", "asked_at", "answered_at")}
+            for question in db.list_agent_questions(application_id)
+        ],
         "waiting_count": db.count_waiting_agent_items(application_id),
     }
+
+
+@router.patch("/jobs/agent/questions/{question_id}", response_model=AgentQuestionOut)
+def act_on_question(question_id: str, payload: QuestionActionIn) -> dict:
+    _gate()
+    question = db.get_agent_question(question_id)
+    if question is None:
+        raise HTTPException(status_code=404, detail="Question not found")
+    if question["state"] == "skipped":
+        raise HTTPException(status_code=409, detail="This question was skipped.")
+    action = (payload.action or "").strip()
+    if action == "skip":
+        if question["state"] != "waiting":
+            raise HTTPException(status_code=409, detail="This question is already answered.")
+        saved = db.update_agent_question(question_id, state="skipped")
+    elif action == "answer":
+        answer = (payload.answer or "").strip()
+        if not answer or len(answer) > 1000:
+            raise HTTPException(status_code=400, detail="Write an answer, or skip the question.")
+        saved = db.update_agent_question(
+            question_id, state="answered", answer=answer, answered_at=db.utc_now()
+        )
+    else:
+        raise HTTPException(status_code=400, detail="Choose answer or skip.")
+    return {key: saved[key] for key in ("id", "application_id", "run_id", "question", "reason", "state", "answer", "asked_at", "answered_at")}
 
 
 @router.post("/jobs/applications/{application_id}/agent/research", response_model=AgentRunOut, status_code=202)

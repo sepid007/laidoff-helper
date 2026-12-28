@@ -352,11 +352,11 @@ def outgoing_text(writer: FakeWriter) -> str:
 
 def test_status_reports_configuration_without_values(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     client.put("/api/profile", json=PROFILE)
-    assert client.get("/api/jobs/agent/status").json() == {"writing": False, "search": False}
+    assert client.get("/api/jobs/agent/status").json() == {"writing": False, "search": False, "tracing": False}
     monkeypatch.setenv("OPENAI_API_KEY", "secret-writing-key")
     monkeypatch.setenv("BRAVE_SEARCH_API_KEY", "secret-search-key")
     response = client.get("/api/jobs/agent/status")
-    assert response.json() == {"writing": True, "search": True}
+    assert response.json() == {"writing": True, "search": True, "tracing": False}
     assert "secret" not in response.text
 
 
@@ -676,6 +676,8 @@ def test_run_log_lists_every_step_within_the_search_plan(agent: TestClient, web:
     run = research(agent, saved["id"])
     data = run_of(agent, run["id"])
     assert data["state"] == "finished"
+    assert data["research_mode"] == "standard"
+    assert data["agent_failure"] == "The agent is not set up for tool calling."
     assert data["searches_used"] == len(PLAN_SEARCHES) <= 15
     assert web.searches == PLAN_SEARCHES
     kinds = [step["kind"] for step in data["steps"]]
@@ -1143,6 +1145,68 @@ def test_interview_without_writing_still_proposes_event(client: TestClient) -> N
     data = summary(client, saved["id"])
     assert [suggestion["kind"] for suggestion in data["suggestions"]] == ["interview_event"]
     assert data["runs"] == []
+
+
+def test_question_route_answer_skip_and_errors(agent: TestClient) -> None:
+    from backend.app import jobs_graph
+    from scripted_model import ScriptedChatModel
+
+    jobs_graph.set_chat_model(
+        ScriptedChatModel(
+            script=[
+                {"name": "ask_user", "args": {"question": "Is this the Oakland office?", "reason": "Two companies share the name."}},
+                {"name": "finish", "args": {"reason": "Asked one question."}},
+            ]
+        )
+    )
+    try:
+        saved = ready_app(agent)
+        research(agent, saved["id"])
+        question = summary(agent, saved["id"])["questions"][0]
+        blank = agent.patch(f"/api/jobs/agent/questions/{question['id']}", json={"action": "answer", "answer": "  "})
+        assert blank.status_code == 400
+        assert blank.json()["detail"] == "Write an answer, or skip the question."
+        answered = agent.patch(
+            f"/api/jobs/agent/questions/{question['id']}",
+            json={"action": "answer", "answer": "Oakland."},
+        )
+        assert answered.status_code == 200
+        assert answered.json()["answer"] == "Oakland."
+        edited = agent.patch(
+            f"/api/jobs/agent/questions/{question['id']}",
+            json={"action": "answer", "answer": "The Oakland office."},
+        )
+        assert edited.json()["answer"] == "The Oakland office."
+        skip_answered = agent.patch(f"/api/jobs/agent/questions/{question['id']}", json={"action": "skip"})
+        assert skip_answered.status_code == 409
+        assert skip_answered.json()["detail"] == "This question is already answered."
+    finally:
+        jobs_graph.set_chat_model(None)
+
+    jobs_graph.set_chat_model(
+        ScriptedChatModel(
+            script=[
+                {"name": "ask_user", "args": {"question": "Which office?", "reason": "Need the city."}},
+                {"name": "finish", "args": {"reason": "Asked."}},
+            ]
+        )
+    )
+    try:
+        upload_resume(agent)
+        saved = add_app(agent, position="Data Analyst skip")
+        research(agent, saved["id"])
+        question = summary(agent, saved["id"])["questions"][0]
+        skipped = agent.patch(f"/api/jobs/agent/questions/{question['id']}", json={"action": "skip"})
+        assert skipped.status_code == 200
+        assert summary(agent, saved["id"])["questions"] == []
+        again = agent.patch(f"/api/jobs/agent/questions/{question['id']}", json={"action": "answer", "answer": "Oakland"})
+        assert again.status_code == 409
+        assert again.json()["detail"] == "This question was skipped."
+        missing = agent.patch("/api/jobs/agent/questions/missing", json={"action": "skip"})
+        assert missing.status_code == 404
+        assert missing.json()["detail"] == "Question not found"
+    finally:
+        jobs_graph.set_chat_model(None)
 
 
 def test_research_needs_both_services(client: TestClient, writer: FakeWriter) -> None:

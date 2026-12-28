@@ -912,3 +912,171 @@ describe("agent suggestions", () => {
     expect(box.textContent).toContain("Added to Calendar: Interview: Analyst at Northwind.");
   });
 });
+
+describe("research agent panel", () => {
+  it("shows actions on the progress line, supporting text, incomplete and finish reasons", async () => {
+    const running = run({
+      state: "running",
+      searches_used: 3,
+      actions_used: 4,
+      max_actions: 60,
+      ended_at: null,
+    });
+    const { container } = await renderJobs(() => undefined, {
+      agent: summary({
+        running,
+        runs: [run({ finish_reason: "Looked at the company." })],
+        items: [
+          item("research", {
+            payload: {
+              topic: "what_it_does",
+              facts: [
+                {
+                  statement: "Northwind sells tea.",
+                  source_url: "https://news.example.com/a",
+                  source_title: "About",
+                  date: "2026-11-02",
+                  date_kind: "published",
+                  supporting_text: "Northwind sells tea in Oakland.",
+                },
+              ],
+              incomplete_reason: "Stopped at the 60-action limit.",
+            },
+          }),
+        ],
+      }),
+    });
+    expect(panel(container).textContent).toContain("Researching… 3 of 15 searches used · 4 of 60 actions");
+    expect(panel(container).textContent).toContain("Supporting text");
+    expect(panel(container).textContent).toContain("Northwind sells tea in Oakland.");
+    expect(panel(container).textContent).toContain("Incomplete: Stopped at the 60-action limit.");
+    await click(button(panel(container), "What the agent did"));
+    expect(panel(container).textContent).toContain("Finished: Looked at the company.");
+  });
+
+  it("shows agent log rows and keeps older steps as before", async () => {
+    const finished = run({ id: "run9" });
+    const { container } = await renderJobs(
+      (url) =>
+        url === "/api/jobs/agent/runs/run9"
+          ? jsonResponse({
+              ...finished,
+              steps: [
+                {
+                  id: 1,
+                  at: "2026-12-26T17:00:00+00:00",
+                  kind: "agent_action",
+                  detail: "1 results",
+                  action: "search_web",
+                  input: "Northwind news (news)",
+                  reason: "Check recent news.",
+                  outcome: "ran",
+                },
+                {
+                  id: 2,
+                  at: "2026-12-26T17:00:01+00:00",
+                  kind: "refused",
+                  detail: "Refused: This link did not come from a search in this run.",
+                  action: "open_page",
+                  input: "https://evil.example",
+                  reason: "",
+                  outcome: "refused",
+                },
+                {
+                  id: 3,
+                  at: "2026-12-26T17:00:02+00:00",
+                  kind: "finding_rejected",
+                  detail: "Rejected: the supporting text is not on the page",
+                  action: "record_finding",
+                  input: "size: many staff",
+                  reason: "Save the size.",
+                  outcome: "rejected",
+                },
+                step(4, "search", "Northwind company overview"),
+              ],
+            })
+          : undefined,
+      { agent: summary({ runs: [finished] }) },
+    );
+    await click(button(panel(container), "What the agent did"));
+    await click(button(panel(container), "Show steps"));
+    const text = panel(container).textContent ?? "";
+    expect(text).toContain("Searched the web");
+    expect(text).toContain("Opened a page");
+    expect(text).toContain("Reason: Check recent news.");
+    expect(text).toContain("Reason: No reason given");
+    expect(text).toContain("Refused");
+    expect(text).toContain("Rejected");
+    expect(text).toContain("Searched: Northwind company overview");
+    const link = panel(container).querySelector('.agent-steps a[href="https://evil.example"]');
+    expect(link?.getAttribute("target")).toBe("_blank");
+  });
+
+  it("shows the fallback notice and its reason", async () => {
+    const { container } = await renderJobs(() => undefined, {
+      agent: summary({
+        runs: [run({ research_mode: "standard", agent_failure: "The writing service failed twice" })],
+      }),
+    });
+    expect(panel(container).textContent).toContain("The agent stopped working, so the standard research steps were used.");
+    expect(panel(container).textContent).toContain("The writing service failed twice");
+  });
+
+  it("answers, skips, and edits questions from the agent", async () => {
+    const waiting = {
+      id: "q1",
+      run_id: "run1",
+      question: "Is this the Oakland office?",
+      state: "waiting",
+      answer: null,
+      asked_at: "2026-12-26T17:00:00+00:00",
+      answered_at: null,
+    };
+    const { container, calls } = await renderJobs(
+      (url, method) => {
+        if (url === "/api/jobs/agent/questions/q1" && method === "PATCH") {
+          return jsonResponse({ ...waiting, state: "answered", answer: "Oakland." });
+        }
+        return undefined;
+      },
+      { agent: summary({ questions: [waiting] }) },
+    );
+    expect(panel(container).textContent).toContain("Questions from the agent");
+    expect(panel(container).textContent).toContain("Your answer is used the next time you run Research and drafts.");
+    await type(panel(container).querySelector("#agent-question-q1"), "Oakland.");
+    await click(button(panel(container), "Answer"));
+    expect(calls.find((call) => call.method === "PATCH")?.body).toEqual({ action: "answer", answer: "Oakland." });
+    expect(panel(container).textContent).toContain("Oakland.");
+    expect(button(panel(container), "Edit answer")).toBeTruthy();
+  });
+
+  it("shows People you know with approve and discard", async () => {
+    const { container } = await renderJobs(() => undefined, {
+      agent: summary({
+        items: [
+          item("people_known", {
+            payload: {
+              people: [
+                {
+                  person_id: "p9",
+                  name: "Casey Nguyen",
+                  company: "Northwind",
+                  how_known: "Former coworker",
+                  statement: "Casey worked with the mapping team.",
+                  supporting_text: "Former coworker",
+                },
+              ],
+              not_found: false,
+            },
+          }),
+          item("referral_request", { person_name: "Casey Nguyen", text: "Hi" }),
+        ],
+      }),
+    });
+    expect(texts(panel(container), "h5")[0]).toBe("People you know");
+    expect(panel(container).textContent).toContain("Casey Nguyen");
+    expect(panel(container).textContent).toContain("Former coworker");
+    expect(button(panel(container), "Approve")).toBeTruthy();
+    expect(button(panel(container), "Discard")).toBeTruthy();
+  });
+});

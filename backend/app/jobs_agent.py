@@ -12,6 +12,7 @@ from backend.app import agent_text, agent_web, db, jobs_letter, money_ai
 from backend.app.money_text import extract_text
 
 MAX_SEARCHES = 15
+MAX_ACTIONS = 60
 RUN_SECONDS = 600
 MAX_PAGES = 20
 PAGES_PER_SEARCH = 3
@@ -88,6 +89,7 @@ SORT_ORDER = {
     "cover_letter": 110,
     "research": 120,
     "interview_reports": 130,
+    "people_known": 90,
     "recruiter": 140,
     "practice_questions": 150,
 }
@@ -98,6 +100,7 @@ DRAFT_LABELS = {
     "research": "Company research",
     "interview_reports": "Interview reports",
     "recruiter": "Recruiter search",
+    "people_known": "People you know",
     "practice_questions": "Practice questions",
 }
 SECTION_LABELS = {
@@ -137,6 +140,10 @@ class StopRun(Exception):
 
 
 class SectionFailed(Exception):
+    pass
+
+
+class ToolLimit(Exception):
     pass
 
 
@@ -209,14 +216,18 @@ def _dicts(value: object) -> list[dict]:
 
 
 class Runner:
-    def __init__(self, run: dict, time_limited: bool = True) -> None:
+    def __init__(self, run: dict, time_limited: bool = True, agent_mode: bool = False) -> None:
         self.run_id = run["id"]
         self.application_id = run["application_id"]
         self.started = now()
         self.time_limited = time_limited
+        self.agent_mode = agent_mode
         self.max_searches = MAX_SEARCHES
         self.searches = 0
         self.pages = 0
+        self.actions = 0
+        self.last_skip: str | None = None
+        self.search_cache: dict[tuple[str, str], list] = {}
         self.incomplete: list[str] = []
 
     def left(self) -> float:
@@ -237,32 +248,74 @@ class Runner:
     def log(self, kind: str, detail: str, section: str | None = None, link: str | None = None) -> None:
         db.add_agent_step(self.run_id, _stamp(), kind, detail, section, link)
 
+    def log_action(
+        self,
+        action: str,
+        input_text: str,
+        reason: str,
+        outcome: str,
+        result: str,
+        section: str | None = None,
+        link: str | None = None,
+    ) -> None:
+        kind = {"refused": "refused", "rejected": "finding_rejected"}.get(outcome, "agent_action")
+        if outcome == "ran" and action == "record_finding":
+            kind = "finding_kept"
+        db.add_agent_step(
+            self.run_id,
+            _stamp(),
+            kind,
+            result,
+            section,
+            link,
+            action=action,
+            input=input_text,
+            reason=reason or "No reason given",
+            outcome=outcome,
+        )
+        db.update_agent_run(self.run_id, actions_used=self.actions)
+
     def search(self, query: str, kind: str, section: str) -> list[agent_web.SearchResult]:
         self.checkpoint()
+        cache_key = (" ".join(query.split()).casefold(), kind)
+        if self.agent_mode and cache_key in self.search_cache:
+            return list(self.search_cache[cache_key])
         if self.searches >= self.max_searches:
+            if self.agent_mode:
+                raise ToolLimit("The 15-search limit is reached. Open pages you already found, record findings, or finish.")
             raise StopRun("search_limit", f"Stopped at the {self.max_searches}-search limit.")
         self.searches += 1
         db.update_agent_run(self.run_id, searches_used=self.searches)
-        self.log("search", query, section)
+        if not self.agent_mode:
+            self.log("search", query, section)
         try:
-            return agent_web.search(query, kind, self.timeout(SEARCH_TIMEOUT))
+            results = agent_web.search(query, kind, self.timeout(SEARCH_TIMEOUT))
         except agent_web.SearchUnavailable:
             raise
         except Exception:
             self.log("error", "The search failed", section)
             return []
+        if self.agent_mode:
+            self.search_cache[cache_key] = list(results)
+        return results
 
     def read(self, url: str, section: str, check_robots: bool = True) -> agent_web.Page | None:
         self.checkpoint()
         if self.pages >= MAX_PAGES:
+            if self.agent_mode:
+                raise ToolLimit("The 20-page limit is reached. Record findings or finish.")
             self.log("page_skipped", "The page limit for this run was reached", section, url)
             return None
         self.pages += 1
         page = agent_web.read_page(url, self.timeout(PAGE_TIMEOUT), check_robots)
         if not page.ok:
-            self.log("page_skipped", page.skip_reason or "The page could not be read", section, url)
+            self.last_skip = page.skip_reason or "The page could not be read"
+            if not self.agent_mode:
+                self.log("page_skipped", self.last_skip, section, url)
             return None
-        self.log("page_read", page.title or url, section, url)
+        self.last_skip = None
+        if not self.agent_mode:
+            self.log("page_read", page.title or url, section, url)
         return page
 
     def write(self, task: str, instructions: str, request: str, parts: list[str], section: str) -> dict:
@@ -302,6 +355,7 @@ def _finish(runner: Runner, state: str, error: str | None = None) -> None:
         state=state,
         incomplete=runner.incomplete,
         searches_used=runner.searches,
+        actions_used=runner.actions,
         error=error,
         ended_at=_stamp(),
     )
@@ -328,6 +382,11 @@ def run_out(run: dict, with_steps: bool = True) -> dict:
     return {
         **run,
         "max_searches": MAX_SEARCHES,
+        "max_actions": MAX_ACTIONS,
+        "research_mode": run.get("research_mode"),
+        "agent_failure": run.get("agent_failure"),
+        "finish_reason": run.get("finish_reason"),
+        "actions_used": run.get("actions_used") or 0,
         "steps": db.list_agent_steps(run["id"]) if with_steps else [],
     }
 
@@ -615,8 +674,15 @@ def letter_fits(text: str, profile: dict | None) -> bool:
     return body_words <= MAX_LETTER_WORDS and jobs_letter.fits_one_page(full)
 
 
-def _referrals(ctx: Context) -> None:
-    for index, person in enumerate(_company_people(ctx.company)):
+def _referrals(ctx: Context, extra_ids: list[str] | None = None) -> None:
+    people = list(_company_people(ctx.company))
+    seen = {person["id"] for person in people}
+    for person_id in extra_ids or []:
+        person = db.get_person(person_id)
+        if person and person["id"] not in seen:
+            people.append(person)
+            seen.add(person["id"])
+    for index, person in enumerate(people):
         data = ctx.runner.write(
             "referral_request",
             TRUTH_RULES + " Address the person as [Their name]. Keep it under 150 words, friendly, and specific "
@@ -859,21 +925,46 @@ def _recruiter(ctx: Context) -> None:
     ctx.save("recruiter", "recruiter", payload={"leads": leads, "not_found": not leads})
 
 
+def _standard_steps(ctx: Context, topics: set[str] | None = None) -> list[tuple[str, Callable[[], None]]]:
+    steps: list[tuple[str, Callable[[], None]]] = []
+    if topics is None:
+        steps.extend(
+            [
+                ("referral", lambda: _referrals(ctx)),
+                ("comparison", lambda: _comparison(ctx)),
+                ("cover_letter", lambda: _cover_letter(ctx)),
+            ]
+        )
+    for topic, kind, query, recent in TOPICS:
+        if topics is None or topic in topics:
+            steps.append(
+                (topic, lambda topic=topic, kind=kind, query=query, recent=recent: _topic(ctx, topic, kind, query, recent))
+            )
+    if topics is None or "interview_reports" in topics:
+        steps.append(("interview_reports", lambda: _interview_reports(ctx)))
+    if topics is None or "recruiter" in topics:
+        steps.append(("recruiter", lambda: _recruiter(ctx)))
+    return steps
+
+
 def _research_worker(run_id: str, application: dict, resume_text: str, profile: dict | None) -> None:
+    from backend.app import jobs_graph
+
     run = db.get_agent_run(run_id)
     assert run is not None
+    resume = agent_text.remove_contact_details(resume_text, profile)
+    if jobs_graph.chat_model_available():
+        jobs_graph.run_research(run, application, resume, profile)
+        return
     runner = Runner(run)
-    ctx = Context(runner, application, agent_text.remove_contact_details(resume_text, profile), profile, run)
-    steps: list[tuple[str, Callable[[], None]]] = [
-        ("referral", lambda: _referrals(ctx)),
-        ("comparison", lambda: _comparison(ctx)),
-        ("cover_letter", lambda: _cover_letter(ctx)),
-    ]
-    for topic, kind, query, recent in TOPICS:
-        steps.append((topic, lambda topic=topic, kind=kind, query=query, recent=recent: _topic(ctx, topic, kind, query, recent)))
-    steps.append(("interview_reports", lambda: _interview_reports(ctx)))
-    steps.append(("recruiter", lambda: _recruiter(ctx)))
-    _execute(runner, steps)
+    ctx = Context(runner, application, resume, profile, run)
+    db.update_agent_run(
+        run_id,
+        research_mode="standard",
+        agent_failure="The agent is not set up for tool calling.",
+    )
+    runner.log("fallback", "The agent stopped working, so the standard research steps were used.")
+    _execute(runner, _standard_steps(ctx))
 
 
 def start_research(application: dict, resume_id: str | None, resume_text: str | None) -> dict:
