@@ -6,6 +6,7 @@ from fastapi.responses import HTMLResponse
 
 from backend.app.api import checklist, events, files, jobs, jobs_agent, journals, money, people, profile
 from backend.app.bind import require_loopback_bind
+from backend.app.datadir import require_safe_data_dir
 from backend.app.db import fail_running_agent_runs, init_db
 from backend.app.jobs_agent import INTERRUPTED
 from backend.app.envfile import load_env_file
@@ -25,6 +26,7 @@ async def reminder_loop() -> None:
 async def lifespan(_app: FastAPI):
     require_loopback_bind()
     load_env_file()
+    require_safe_data_dir()
     init_db()
     fail_running_agent_runs(INTERRUPTED)
     task = asyncio.create_task(reminder_loop())

@@ -39,7 +39,9 @@ def local_today() -> str:
 
 
 def data_dir() -> Path:
-    return Path(os.environ.get("LAIDOFF_DATA_DIR", "data")).resolve()
+    from backend.app.datadir import configured_data_dir
+
+    return configured_data_dir()
 
 
 def db_path() -> Path:
