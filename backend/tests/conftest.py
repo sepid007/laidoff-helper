@@ -32,7 +32,7 @@ def mailbox() -> FakeMailbox:
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mailbox: FakeMailbox) -> TestClient:
     monkeypatch.setenv("LAIDOFF_DATA_DIR", str(tmp_path / "data"))
     init_db()
-    with TestClient(app) as test_client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as test_client:
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
         monkeypatch.delenv("BRAVE_SEARCH_API_KEY", raising=False)
         monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)

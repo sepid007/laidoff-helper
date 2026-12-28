@@ -2,11 +2,12 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from backend.app.api import checklist, events, files, jobs, jobs_agent, journals, money, people, profile
 from backend.app.bind import require_loopback_bind
 from backend.app.datadir import require_safe_data_dir
+from backend.app.local_request import REJECT_MESSAGE, request_allowed
 from backend.app.db import fail_running_agent_runs, init_db
 from backend.app.jobs_agent import INTERRUPTED
 from backend.app.envfile import load_env_file
@@ -50,6 +51,13 @@ app.include_router(money.router, prefix="/api")
 app.include_router(people.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
 app.include_router(jobs_agent.router, prefix="/api")
+
+
+@app.middleware("http")
+async def reject_foreign_hosts(request: Request, call_next):
+    if not request_allowed(request.headers.get("host"), request.headers.get("origin")):
+        return JSONResponse({"detail": REJECT_MESSAGE}, status_code=403)
+    return await call_next(request)
 
 
 @app.middleware("http")

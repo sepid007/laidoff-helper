@@ -810,7 +810,7 @@ def test_startup_marks_interrupted_runs_failed(agent: TestClient) -> None:
     jobs_agent.set_starter(lambda work: None)
     saved = ready_app(agent)
     run = research(agent, saved["id"])
-    with TestClient(app):
+    with TestClient(app, base_url="http://127.0.0.1:8000"):
         pass
     stopped = db.get_agent_run(run["id"])
     assert stopped["state"] == "failed"
