@@ -397,9 +397,30 @@ describe("calendar", () => {
     );
   }
 
+  async function showDate(container: HTMLElement, title: string) {
+    const step = async (label: string) => {
+      await act(async () => {
+        const control = Array.from(container.querySelectorAll("button")).find(
+          (item) => item.getAttribute("aria-label")?.startsWith(label) || item.textContent === label,
+        );
+        control?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    };
+    for (const label of ["Previous", "Next"]) {
+      for (let turn = 0; turn < 24; turn += 1) {
+        if (container.textContent?.includes(title)) {
+          return;
+        }
+        await step(label);
+      }
+    }
+    expect(container.textContent).toContain(title);
+  }
+
   it("shows federal holidays in light pink in month, week, and list views", async () => {
     mockEmptyCalendar();
     const container = await renderCalendar();
+    await showDate(container, "December 2026");
     expect(container.textContent).toContain("Christmas Day");
     expect(container.textContent).toContain("No events yet.");
 
@@ -422,11 +443,13 @@ describe("calendar", () => {
     await act(async () => {
       button(container, "Week")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
+    await showDate(container, "Christmas Day");
     expect(container.textContent).toContain("Christmas Day");
 
     await act(async () => {
       button(container, "List")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
+    await showDate(container, "Christmas Day");
     expect(container.textContent).toContain("Christmas Day");
   });
 

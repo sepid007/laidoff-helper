@@ -35,14 +35,15 @@ Tests use a temporary folder, a fake mailbox, and fake AI and search. They use n
 | `test_shared_files.py` | No key, data file, or private setting is tracked by Git, and no code holds a fallback key | FR-035, 038, 039 |
 | `auth.test.tsx` | The four pages, redirects, return address, expiry message, and Log out | FR-008, 030, 031 |
 
-Known failures from before this feature: two in `test_datadir.py` and one calendar holiday test. They must not increase.
+The two `test_datadir.py` tests and the calendar holiday test that failed during this feature now pass.
 
 | Run | Backend | Frontend | Build |
 | --- | --- | --- | --- |
 | Before this feature (T001) | 314 passed, 2 failed | 159 passed, 1 failed | Passes |
 | After this feature (T071) | 461 passed, 2 failed | 197 passed, 1 failed | Passes |
+| After the test fixes | 463 passed | 198 passed | Passes |
 
-The two `test_datadir.py` tests fail because `.gitignore` lists `data/`, which Git matches only when that folder exists, and it no longer does.
+The data-folder ignore check treats `data/` as ignored even when that folder is not present. The holiday test opens the week that contains Christmas Day.
 
 ## Check by hand
 

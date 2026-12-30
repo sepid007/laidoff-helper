@@ -34,10 +34,10 @@ def git_root_for(path: Path) -> Path | None:
     return None
 
 
-def path_is_git_ignored(repo: Path, path: Path) -> bool:
+def _git_check_ignore(repo: Path, path_text: str) -> bool:
     try:
         result = subprocess.run(
-            ["git", "-C", str(repo), "check-ignore", "-q", "--", str(path)],
+            ["git", "-C", str(repo), "check-ignore", "-q", "--", path_text],
             check=False,
             capture_output=True,
             text=True,
@@ -45,6 +45,16 @@ def path_is_git_ignored(repo: Path, path: Path) -> bool:
     except OSError:
         return False
     return result.returncode == 0
+
+
+def path_is_git_ignored(repo: Path, path: Path) -> bool:
+    if _git_check_ignore(repo, str(path)):
+        return True
+    # A rule such as data/ matches a directory. Git does not treat a missing
+    # path as a directory unless the checked path ends with a slash.
+    if path.exists() and not path.is_dir():
+        return False
+    return _git_check_ignore(repo, f"{path}/")
 
 
 def legacy_move_steps(legacy: Path | None = None, destination: Path | None = None) -> str:
