@@ -60,15 +60,15 @@ These screenshots use made-up data.
 
 **EDD record: work-search activity by week, with missing details marked**
 
-![EDD record grouped by week, with one missing contact marked in red](docs/screenshots/edd-record.png)
+![EDD record grouped by week, with missing contacts and a missing address marked in red](docs/screenshots/edd-record.png)
 
 **Money: how long your money lasts, with and without unemployment**
 
-![Money runway showing 16 weeks covered with unemployment and 13 weeks without](docs/screenshots/money.png)
+![Money runway showing 26 weeks covered with unemployment and 26 weeks without](docs/screenshots/money.png)
 
 **People: who you contacted and when to follow up**
 
-![People page listing three sample contacts and their next follow-up dates](docs/screenshots/people.png)
+![People page listing four sample contacts and their next follow-up dates](docs/screenshots/people.png)
 
 ## What it does
 
