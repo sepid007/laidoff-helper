@@ -1070,7 +1070,7 @@ export type InterviewReport = {
   source_url: string;
   source_title?: string;
   date?: string | null;
-  date_kind: "published" | "not_shown";
+  date_kind: "published" | "read" | "not_shown";
   supporting_text?: string;
 };
 
@@ -1078,9 +1078,14 @@ export type RecruiterLead = {
   name: string;
   title: string;
   source_url: string;
+  source_title?: string;
   from_search_result: boolean;
   supporting_text?: string;
+  date?: string;
+  date_kind?: "published" | "read";
 };
+
+export type ResearchSectionState = "searching" | "found" | "nothing_found" | "failed";
 
 export type KnownPerson = {
   person_id: string;
@@ -1143,6 +1148,8 @@ export type AgentItemPayload = {
   questions?: PracticeQuestion[];
   people?: KnownPerson[];
   not_found?: boolean;
+  state?: ResearchSectionState;
+  error?: string;
   made_by?: "agent" | "standard";
   incomplete_reason?: string;
   review?: DraftReview;
@@ -1307,6 +1314,10 @@ export function startResearch(
   input: { resume_id?: string | null; resume_text?: string | null; safety_confirmed?: boolean },
 ): Promise<AgentRun> {
   return agentJson(`/api/jobs/applications/${applicationId}/agent/research`, jsonBody("POST", input));
+}
+
+export function retryResearchSection(applicationId: string, section: string): Promise<AgentRun> {
+  return agentJson(`/api/jobs/applications/${applicationId}/agent/research/${section}/retry`, { method: "POST" });
 }
 
 export function startDraft(applicationId: string): Promise<AgentRun> {

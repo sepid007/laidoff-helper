@@ -58,6 +58,7 @@ CASES: dict[tuple[str, str], list[tuple[str, dict | None]]] = {
     ("GET", "/api/jobs/applications/{application_id}/agent"): [("application_id", None)],
     ("PATCH", "/api/jobs/agent/questions/{question_id}"): [("question_id", {"action": "skip"})],
     ("POST", "/api/jobs/applications/{application_id}/agent/research"): [("application_id", {})],
+    ("POST", "/api/jobs/applications/{application_id}/agent/research/{section}/retry"): [("application_id", None)],
     ("POST", "/api/jobs/applications/{application_id}/agent/interview-prep"): [("application_id", {})],
     ("POST", "/api/jobs/applications/{application_id}/agent/draft"): [("application_id", None)],
     ("GET", "/api/jobs/applications/{application_id}/applied-copy"): [("application_id", None)],

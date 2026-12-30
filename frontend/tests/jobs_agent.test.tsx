@@ -165,8 +165,8 @@ const allItems = [
           role_match: "other_role",
           source_url: "https://forum.example.com/2",
           source_title: "Another post",
-          date: null,
-          date_kind: "not_shown",
+          date: "2026-12-26",
+          date_kind: "read",
         },
       ],
       not_found: false,
@@ -180,6 +180,8 @@ const allItems = [
           title: "Technical Recruiter at Northwind",
           source_url: "https://www.linkedin.com/in/rileychen",
           from_search_result: true,
+          date: "2026-12-26",
+          date_kind: "read",
         },
       ],
       not_found: false,
@@ -614,17 +616,22 @@ describe("agent panel", () => {
       run({ ...running, searches_used: 4, steps: [...running.steps, step(2, "page_read", "About", "https://a.example.com")] }),
       run({ state: "search_limit", incomplete: ["layoffs", "recruiter"], searches_used: 15 }),
     ];
-    let summaryCalls = 0;
+    let finished = false;
     const { container, calls } = await renderJobs((url, method) => {
       if (url === "/api/jobs/applications/a1/agent") {
-        summaryCalls += 1;
         return jsonResponse(
-          summaryCalls === 1
-            ? summary({ running, runs: [running] })
-            : summary({ runs: [run({ state: "search_limit", incomplete: ["layoffs", "recruiter"], searches_used: 15 })] }),
+          finished
+            ? summary({ runs: [run({ state: "search_limit", incomplete: ["layoffs", "recruiter"], searches_used: 15 })] })
+            : summary({ running, runs: [running] }),
         );
       }
-      if (url === "/api/jobs/agent/runs/run1" && method === "GET") return jsonResponse(runAnswers.shift());
+      if (url === "/api/jobs/agent/runs/run1" && method === "GET") {
+        const next = runAnswers.shift();
+        if (next?.state !== "running") {
+          finished = true;
+        }
+        return jsonResponse(next);
+      }
       if (url === "/api/jobs/agent/runs/run1/cancel") return jsonResponse({ ...running, searches_used: 4 });
       return undefined;
     });
@@ -729,14 +736,14 @@ describe("agent sections", () => {
     expect(topics[0].textContent).toContain("Published 2026-11-02");
     expect(topics[0].querySelector("a")?.getAttribute("target")).toBe("_blank");
     expect(topics[0].querySelector("a")?.getAttribute("href")).toBe("https://news.example.com/a");
-    expect(topics[1].textContent).toContain("Not found");
+    expect(topics[1].textContent).toContain("Nothing found");
     expect(topics[2].textContent).toContain("Date read 2026-12-26");
     expect(button(topics[0], "Approve")).toBeTruthy();
     expect(button(topics[0], "Discard")).toBeTruthy();
 
     expect(texts(box, ".agent-tag")).toEqual(["Personal report", "Personal report", "Other role at this company"]);
     expect(box.textContent).toContain("Published 2026-10-01");
-    expect(box.textContent).toContain("Date not shown");
+    expect(box.textContent).toContain("Date read 2026-12-26");
     expect(box.textContent).toContain("Riley Chen · Technical Recruiter at Northwind");
     expect(box.textContent).toContain("From search results; page not opened");
     expect(box.textContent).not.toContain("@");
@@ -748,19 +755,57 @@ describe("agent sections", () => {
     expect(texts(box, ".agent-state").filter((label) => label === "Waiting for approval").length).toBe(allItems.length);
   });
 
-  it("shows Not found for empty reports and recruiter sections", async () => {
+  it("shows Nothing found for empty reports and recruiter sections", async () => {
     const { container } = await renderJobs(() => undefined, {
       agent: summary({
         runs: [run()],
         items: [
-          item("interview_reports", { payload: { reports: [], not_found: true } }),
-          item("recruiter", { payload: { leads: [], not_found: true } }),
+          item("interview_reports", { payload: { reports: [], not_found: true, state: "nothing_found" } }),
+          item("recruiter", { payload: { leads: [], not_found: true, state: "nothing_found" } }),
         ],
       }),
     });
-    const cards = panel(container).querySelectorAll(".agent-card");
-    expect(cards[0].textContent).toContain("Not found");
-    expect(cards[1].textContent).toContain("Not found");
+    const box = panel(container);
+    expect(box.textContent).toContain("Interview reports");
+    expect(box.textContent).toContain("Recruiter");
+    expect(box.textContent).toContain("Nothing found");
+    expect(box.textContent).not.toContain("Not found");
+  });
+
+  it("shows searching, failed, and Retry for company research sections", async () => {
+    const running = run({ state: "running", ended_at: null });
+    const { container } = await renderJobs(() => undefined, {
+      agent: summary({
+        running,
+        runs: [running],
+        items: [
+          item("research", {
+            id: "topic-layoffs",
+            payload: { topic: "layoffs", facts: [], not_found: false, state: "failed", error: "The search failed" },
+          }),
+        ],
+      }),
+    });
+    const box = panel(container);
+    expect(box.textContent).toContain("Searching");
+    expect(box.textContent).toContain("Failed: The search failed");
+    expect(button(box, "Retry")).toBeTruthy();
+  });
+
+  it("retries a failed research section", async () => {
+    const failed = item("research", {
+      id: "topic-size",
+      payload: { topic: "size", facts: [], not_found: false, state: "failed", error: "The search failed" },
+    });
+    const { container, calls } = await renderJobs(
+      (url, method) =>
+        url === "/api/jobs/applications/a1/agent/research/size/retry" && method === "POST"
+          ? jsonResponse(run({ state: "running", ended_at: null }), 202)
+          : undefined,
+      { agent: summary({ runs: [run()], items: [failed], waiting_count: 1 }) },
+    );
+    await click(button(panel(container), "Retry"));
+    expect(calls.some((call) => call.url.endsWith("/agent/research/size/retry") && call.method === "POST")).toBe(true);
   });
 
   it("approves a cover letter, then copies and downloads it", async () => {
@@ -1432,7 +1477,7 @@ describe("research agent panel", () => {
     const cards = Array.from(panel(container).querySelectorAll(".agent-card"));
     const reusedCards = cards.filter((card) => card.textContent?.includes("Reused from Northwind, Data Analyst."));
     expect(reusedCards).toHaveLength(1);
-    expect(panel(container).textContent).toContain("Not found");
+    expect(panel(container).textContent).toContain("Nothing found");
     const line = panel(container).querySelector(".agent-reused") as HTMLElement;
     expect(line).toBeTruthy();
     line.style.width = "375px";

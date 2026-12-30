@@ -200,6 +200,7 @@ def page(url: str, text: str, published: str | None = None, postings: list | Non
 class FakeWeb:
     def __init__(self) -> None:
         self.searches: list[tuple[str, str]] = []
+        self.fail_queries: set[str] = set()
         self.timeouts: list[float] = []
         self.reads: list[tuple[str, bool]] = []
         self.results: dict[tuple[str, str], list[SearchResult]] = {
@@ -252,6 +253,8 @@ class FakeWeb:
     def search(self, query: str, kind: str, timeout: float) -> list[SearchResult]:
         self.searches.append((query, kind))
         self.timeouts.append(timeout)
+        if query in self.fail_queries:
+            raise agent_web.SearchUnavailable("The search failed")
         return self.results.get((query, kind), [])
 
     def read(self, url: str, timeout: float, check_robots: bool) -> Page:
@@ -739,7 +742,7 @@ def test_run_log_lists_every_step_within_the_search_plan(agent: TestClient, web:
     assert data["searches_used"] == len(PLAN_SEARCHES) <= 15
     assert web.searches == PLAN_SEARCHES
     kinds = [step["kind"] for step in data["steps"]]
-    for kind in ("search", "page_read", "page_skipped", "search_result_used", "draft_made"):
+    for kind in ("search", "page_read", "search_result_used", "draft_made"):
         assert kind in kinds
     searches = [step["detail"] for step in data["steps"] if step["kind"] == "search"]
     assert searches == [query for query, _kind in PLAN_SEARCHES]
@@ -760,11 +763,9 @@ def test_search_limit_stops_searching(agent: TestClient, web: FakeWeb, monkeypat
     assert any(step["kind"] == "stopped" for step in run["steps"])
     data = summary(agent, saved["id"])
     assert items_of(data, "cover_letter") == []
-    assert [item["payload"]["topic"] for item in items_of(data, "research")] == [
-        "what_it_does",
-        "size",
-        "recent_news",
-    ]
+    topics = {item["payload"]["topic"]: item["payload"] for item in items_of(data, "research")}
+    assert set(topics) == {"what_it_does", "size", "recent_news", "layoffs"}
+    assert topics["layoffs"]["state"] == "failed"
 
 
 def test_time_limit_stops_run_and_keeps_finished_work(agent: TestClient, writer: FakeWriter, clock: Clock) -> None:
@@ -906,7 +907,7 @@ def test_company_research_has_sources_and_dates(agent: TestClient, web: FakeWeb)
     news_urls = [fact["source_url"] for fact in topics["recent_news"]["facts"]]
     assert news_urls == ["https://news.example.com/launch"]
     assert ("https://news.example.com/old", True) not in web.reads
-    assert topics["layoffs"] == {"topic": "layoffs", "facts": [], "not_found": True}
+    assert topics["layoffs"] == {"topic": "layoffs", "facts": [], "not_found": True, "state": "nothing_found"}
     assert ("Northwind layoffs", "news") in web.searches
 
 
@@ -960,7 +961,7 @@ def test_interview_reports_are_labeled_with_dates(agent: TestClient) -> None:
     assert first["role_match"] == "this_role"
     assert first["date"] == "2026-05-02" and first["date_kind"] == "published"
     assert second["role_match"] == "other_role"
-    assert second["date"] is None and second["date_kind"] == "not_shown"
+    assert second["date"] == "2026-12-25" and second["date_kind"] == "read"
     assert first["source_url"] == "https://blog.example.com/nw-interview"
 
 
@@ -970,7 +971,7 @@ def test_interview_reports_not_found(agent: TestClient, web: FakeWeb) -> None:
     saved = ready_app(agent)
     research(agent, saved["id"])
     reports = items_of(summary(agent, saved["id"]), "interview_reports")[0]["payload"]
-    assert reports == {"reports": [], "not_found": True}
+    assert reports == {"reports": [], "not_found": True, "state": "nothing_found"}
 
 
 # User Story 5 - Recruiter and referral requests
@@ -1004,7 +1005,7 @@ def test_referral_keeps_name_after_person_is_deleted(agent: TestClient) -> None:
     assert approved["state"] == "approved"
 
 
-def test_recruiter_leads_use_search_results_and_never_show_email(agent: TestClient) -> None:
+def test_recruiter_leads_use_search_results_and_never_show_email(agent: TestClient, web: FakeWeb) -> None:
     saved = ready_app(agent)
     run = research(agent, saved["id"])
     recruiter = items_of(summary(agent, saved["id"]), "recruiter")[0]["payload"]
@@ -1014,11 +1015,16 @@ def test_recruiter_leads_use_search_results_and_never_show_email(agent: TestClie
                 "name": "Pat Kim",
                 "title": "Technical Recruiter at Northwind",
                 "source_url": "https://www.linkedin.com/in/patkim",
+                "source_title": "Pat Kim - Technical Recruiter - Northwind | LinkedIn",
                 "from_search_result": True,
+                "date": "2026-12-25",
+                "date_kind": "read",
             }
         ],
         "not_found": False,
+        "state": "found",
     }
+    assert ("https://www.linkedin.com/in/patkim", True) not in web.reads
     steps = run_of(agent, run["id"])["steps"]
     used = [step for step in steps if step["kind"] == "search_result_used"]
     assert used and used[0]["link"] == "https://www.linkedin.com/in/patkim"
@@ -1032,7 +1038,54 @@ def test_recruiter_not_found_when_unsure(agent: TestClient, writer: FakeWriter) 
     saved = ready_app(agent)
     research(agent, saved["id"])
     recruiter = items_of(summary(agent, saved["id"]), "recruiter")[0]["payload"]
-    assert recruiter == {"leads": [], "not_found": True}
+    assert recruiter == {"leads": [], "not_found": True, "state": "nothing_found"}
+
+
+def test_company_research_records_results_found(agent: TestClient) -> None:
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    about = next(
+        item["payload"]
+        for item in items_of(summary(agent, saved["id"]), "research")
+        if item["payload"]["topic"] == "what_it_does"
+    )
+    assert about["state"] == "found"
+    assert about["facts"]
+    assert all(fact["source_url"] and fact["date"] for fact in about["facts"])
+
+
+def test_company_research_records_nothing_found(agent: TestClient, web: FakeWeb) -> None:
+    web.results.pop(("Northwind layoffs", "news"), None)
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    layoffs = next(
+        item["payload"]
+        for item in items_of(summary(agent, saved["id"]), "research")
+        if item["payload"]["topic"] == "layoffs"
+    )
+    assert layoffs["state"] == "nothing_found"
+    assert layoffs["facts"] == []
+    assert ("Northwind layoffs", "news") in web.searches
+
+
+def test_one_failed_search_does_not_block_the_other_sections(agent: TestClient, web: FakeWeb) -> None:
+    web.fail_queries.add("Northwind layoffs")
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    data = summary(agent, saved["id"])
+    topics = {item["payload"]["topic"]: item["payload"] for item in items_of(data, "research")}
+    assert topics["layoffs"]["state"] == "failed"
+    assert topics["what_it_does"]["state"] == "found"
+    assert topics["size"]["state"] == "found"
+    assert items_of(data, "recruiter")[0]["payload"]["state"] == "found"
+    retry = agent.post(f"/api/jobs/applications/{saved['id']}/agent/research/layoffs/retry")
+    assert retry.status_code == 202, retry.text
+    again = next(
+        item["payload"]
+        for item in items_of(summary(agent, saved["id"]), "research")
+        if item["payload"]["topic"] == "layoffs"
+    )
+    assert again["state"] == "failed"
 
 
 # User Story 6 - Follow-up after Applied

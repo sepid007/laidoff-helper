@@ -208,6 +208,23 @@ def start_research(application_id: str, payload: ResearchIn):
 
 
 @router.post(
+    "/jobs/applications/{application_id}/agent/research/{section}/retry",
+    response_model=AgentRunOut,
+    status_code=202,
+)
+def retry_research_section(application_id: str, section: str):
+    _gate()
+    application = _application_or_404(application_id)
+    try:
+        run = jobs_agent.retry_research_section(application, section)
+    except jobs_agent.AgentError as exc:
+        return _agent_error(exc)
+    saved = db.get_agent_run(run["id"])
+    assert saved is not None
+    return jobs_agent.run_out(saved)
+
+
+@router.post(
     "/jobs/applications/{application_id}/agent/interview-prep", response_model=AgentRunOut, status_code=202
 )
 def start_interview_prep(application_id: str, payload: InterviewPrepIn | None = None):

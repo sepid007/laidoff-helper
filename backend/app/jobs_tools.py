@@ -212,6 +212,8 @@ def search_web(ctx: AgentContext, query: str, kind: str = "web", reason: str = "
 
 
 def open_page(ctx: AgentContext, url: str, reason: str = "") -> str:
+    if jobs_agent.is_linkedin_url(url):
+        raise ToolRefused("LinkedIn pages are not opened. Use the public search result.")
     if not _allowed_link(ctx, url):
         raise ToolRefused("This link did not come from a search in this run.")
     try:
@@ -369,9 +371,8 @@ def record_finding(
             _reject("The name or title is not in the source.")
         if not jobs_agent.RECRUITER_TITLE_RE.search(clean_title):
             _reject("That title is not a recruiting role.")
-        profile_only = bool(seen.get("from_search_result") and not seen.get("opened"))
-        if profile_only and not (seen.get("page_skipped") and jobs_agent._is_profile_link(source)):
-            _reject("Open the page before recording this recruiter.")
+        if not (seen.get("from_search_result") or seen.get("opened")):
+            _reject("A recruiter finding needs a public search result.")
         name, title = clean_name, clean_title
     if topic == "interview_report" and role_match not in {"this_role", "other_role"}:
         _reject("role_match must be this_role or other_role.")

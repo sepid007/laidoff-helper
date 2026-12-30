@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import json
+import logging
 import re
 import threading
 from collections.abc import Callable
@@ -34,6 +35,8 @@ SOURCE_CHARS = 4000
 JOB_CHARS = 12000
 RECENT_DAYS = 365
 MAX_LETTER_WORDS = jobs_letter.MAX_BODY_WORDS
+log = logging.getLogger(__name__)
+RETRY_SECTIONS = ("what_it_does", "size", "recent_news", "layoffs", "interview_reports", "recruiter")
 
 CHECK_FAILED = "This draft could not be written from the resume alone."
 TOO_LONG = "Too long for one page."
@@ -150,6 +153,10 @@ class StopRun(Exception):
 
 
 class SectionFailed(Exception):
+    pass
+
+
+class SearchFailed(SectionFailed):
     pass
 
 
@@ -334,10 +341,16 @@ class Runner:
             call = agent_web.search_call(query, kind, self.timeout(SEARCH_TIMEOUT))
         except agent_web.SearchUnavailable as exc:
             self.log("error", str(exc), section)
-            return []
-        except Exception:
+            log.error("Web search unavailable for %s", section)
+            if self.agent_mode:
+                raise ToolLimit(str(exc)) from exc
+            raise SearchFailed(str(exc)) from exc
+        except Exception as exc:
             self.log("error", "The search failed", section)
-            return []
+            log.error("Web search failed for %s (%s)", section, type(exc).__name__)
+            if self.agent_mode:
+                raise ToolLimit("The search failed") from exc
+            raise SearchFailed("The search failed") from exc
         self.log("credits", _credit_line(call), section)
         results = call.results
         if self.agent_mode:
@@ -389,12 +402,31 @@ class Runner:
                 raise
             except SectionFailed as exc:
                 self.log("error", str(exc), name)
+                log.error("Research section %s failed", name)
                 self.incomplete.append(name)
+                saver = getattr(self, "save_failure", None)
+                if callable(saver):
+                    saver(name, str(exc))
             else:
                 self.log("section_done", f"Finished {SECTION_LABELS.get(name, name)}", name)
 
 
+def close_open_sections(run_id: str, reason: str) -> None:
+    run = db.get_agent_run(run_id)
+    if run is None or not run.get("application_id"):
+        return
+    for item in db.list_agent_items(run["application_id"]):
+        payload = dict(item.get("payload") or {})
+        if payload.get("state") != "searching":
+            continue
+        payload["state"] = "failed"
+        payload["not_found"] = False
+        payload["error"] = reason or "The search failed"
+        db.update_agent_item(item["id"], payload=payload)
+
+
 def _finish(runner: Runner, state: str, error: str | None = None) -> None:
+    close_open_sections(runner.run_id, error or "This section did not finish.")
     db.update_agent_run(
         runner.run_id,
         state=state,
@@ -654,6 +686,7 @@ def _resume_file_text(resume: dict) -> str:
 class Context:
     def __init__(self, runner: Runner, application: dict, resume: str, profile: dict | None, run: dict) -> None:
         self.runner = runner
+        self.runner.save_failure = self.save_failure
         self.application = application
         self.company = application["company"]
         self.position = application["position"]
@@ -672,8 +705,53 @@ class Context:
         self.saved_letter = application.get("_saved_letter") or ""
         self.allowed = f"{resume}\n{self.job}"
 
+    def _section_item(self, kind: str, section: str) -> dict | None:
+        topic = section if kind == "research" else None
+        for item in db.list_agent_items(self.application["id"]):
+            if item["kind"] != kind:
+                continue
+            if topic and (item.get("payload") or {}).get("topic") != topic:
+                continue
+            if (item.get("payload") or {}).get("state") in {"searching", "failed"}:
+                return item
+        return None
+
+    def mark_searching(self, kind: str, section: str) -> None:
+        if self._section_item(kind, section):
+            return
+        payload: dict = {"state": "searching", "not_found": False}
+        if kind == "research":
+            payload.update({"topic": section, "facts": []})
+        elif kind == "interview_reports":
+            payload["reports"] = []
+        elif kind == "recruiter":
+            payload["leads"] = []
+        self.save(kind, section, payload=payload)
+
+    def save_failure(self, section: str, message: str) -> None:
+        kind = "research" if section in {"what_it_does", "size", "recent_news", "layoffs"} else section
+        payload: dict = {"state": "failed", "not_found": False, "error": message or "The search failed"}
+        if kind == "research":
+            payload.update({"topic": section, "facts": []})
+        elif kind == "interview_reports":
+            payload["reports"] = []
+        elif kind == "recruiter":
+            payload["leads"] = []
+        self.save(kind, section, payload=payload)
+
     def save(self, kind: str, section: str, **fields: object) -> dict:
         payload = agent_text.strip_emails(fields.pop("payload", None) or {})
+        if isinstance(payload, dict) and "state" not in payload and kind in {"research", "interview_reports", "recruiter"}:
+            empty = not (payload.get("facts") or payload.get("reports") or payload.get("leads"))
+            payload["state"] = "nothing_found" if empty or payload.get("not_found") else "found"
+        existing = self._section_item(kind, section) if kind in {"research", "interview_reports", "recruiter"} else None
+        if existing:
+            saved = db.update_agent_item(existing["id"], payload=payload, state="waiting")
+            label = DRAFT_LABELS.get(kind, kind)
+            if fields.get("person_name"):
+                label += f" to {fields['person_name']}"
+            self.runner.log("draft_made", label, section)
+            return saved
         record = {
             "application_id": self.application["id"],
             "run_id": self.run["id"],
@@ -1048,9 +1126,17 @@ def _gather(
 ) -> list[dict]:
     sources: list[dict] = []
     seen: set[str] = set()
+    failed = 0
+    searched = 0
     for query, kind in queries:
         opened = 0
-        for result in ctx.runner.search(query, kind, section):
+        try:
+            results = ctx.runner.search(query, kind, section)
+        except SearchFailed:
+            failed += 1
+            continue
+        searched += 1
+        for result in results:
             if opened >= PAGES_PER_SEARCH:
                 break
             if result.url in seen:
@@ -1076,6 +1162,10 @@ def _gather(
                     "text": page.text[:SOURCE_CHARS],
                 }
             )
+    if not sources and failed and not searched:
+        raise SearchFailed("The search failed")
+    if not sources and failed:
+        raise SearchFailed("The search failed")
     return sources
 
 
@@ -1101,7 +1191,7 @@ def _topic(ctx: Context, topic: str, kind: str, query: str, recent: bool) -> Non
         for fact in _dicts(data.get("facts")):
             source = by_url.get(_text(fact.get("source_url")))
             statement = _text(fact.get("statement"))
-            if not source or not statement:
+            if not source or not statement or not source["url"]:
                 continue
             facts.append(
                 {
@@ -1112,7 +1202,16 @@ def _topic(ctx: Context, topic: str, kind: str, query: str, recent: bool) -> Non
                     "date_kind": "published" if source["date"] else "read",
                 }
             )
-    ctx.save("research", topic, payload={"topic": topic, "facts": facts, "not_found": not facts})
+    ctx.save(
+        "research",
+        topic,
+        payload={
+            "topic": topic,
+            "facts": facts,
+            "not_found": not facts,
+            "state": "found" if facts else "nothing_found",
+        },
+    )
 
 
 def _interview_reports(ctx: Context) -> None:
@@ -1137,7 +1236,7 @@ def _interview_reports(ctx: Context) -> None:
         for report in _dicts(data.get("reports")):
             source = by_url.get(_text(report.get("source_url")))
             summary = _text(report.get("summary"))
-            if not source or not summary:
+            if not source or not summary or not source["url"]:
                 continue
             reports.append(
                 {
@@ -1145,17 +1244,25 @@ def _interview_reports(ctx: Context) -> None:
                     "role_match": "this_role" if report.get("role_match") == "this_role" else "other_role",
                     "source_url": source["url"],
                     "source_title": source["title"],
-                    "date": source["date"],
-                    "date_kind": "published" if source["date"] else "not_shown",
+                    "date": source["date"] or _today().isoformat(),
+                    "date_kind": "published" if source["date"] else "read",
                 }
             )
-    ctx.save("interview_reports", "interview_reports", payload={"reports": reports, "not_found": not reports})
+    ctx.save(
+        "interview_reports",
+        "interview_reports",
+        payload={"reports": reports, "not_found": not reports, "state": "found" if reports else "nothing_found"},
+    )
+
+
+def is_linkedin_url(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return host == "linkedin.com" or host.endswith(".linkedin.com")
 
 
 def _is_profile_link(url: str) -> bool:
     parsed = urlparse(url)
-    host = (parsed.hostname or "").lower()
-    return (host == "linkedin.com" or host.endswith(".linkedin.com")) and parsed.path.startswith("/in/")
+    return is_linkedin_url(url) and parsed.path.startswith("/in/")
 
 
 def _recruiter(ctx: Context) -> None:
@@ -1164,21 +1271,33 @@ def _recruiter(ctx: Context) -> None:
         (f"{ctx.company} talent acquisition recruiter", "web"),
     ]
     candidates: dict[str, dict] = {}
+    failed = 0
+    searched = 0
     for query, kind in queries:
-        for result in ctx.runner.search(query, kind, "recruiter")[:PAGES_PER_SEARCH]:
+        try:
+            results = ctx.runner.search(query, kind, "recruiter")
+        except SearchFailed:
+            failed += 1
+            continue
+        searched += 1
+        for result in results[:PAGES_PER_SEARCH]:
             if result.url in candidates:
                 continue
-            page = ctx.runner.read(result.url, "recruiter")
-            if page is not None:
-                candidates[result.url] = {"text": page.text[:SOURCE_CHARS], "opened": True}
-            elif _is_profile_link(result.url):
-                ctx.runner.log(
-                    "search_result_used",
-                    "Used the name and title shown in search results; the page was not opened",
-                    "recruiter",
-                    result.url,
-                )
-                candidates[result.url] = {"text": f"{result.title}\n{result.description}", "opened": False}
+            text = f"{result.title}\n{result.description}"
+            ctx.runner.log(
+                "search_result_used",
+                "Used the name and title shown in search results; the page was not opened",
+                "recruiter",
+                result.url,
+            )
+            candidates[result.url] = {
+                "text": text,
+                "opened": False,
+                "date": result.published,
+                "title": result.title or result.url,
+            }
+    if not candidates and failed:
+        raise SearchFailed("The search failed")
     leads: list[dict] = []
     if candidates:
         parts = [
@@ -1204,13 +1323,28 @@ def _recruiter(ctx: Context) -> None:
                 continue
             if not RECRUITER_TITLE_RE.search(title):
                 continue
+            source_text = candidate["text"].casefold()
+            if name.casefold() not in source_text or title.casefold() not in source_text:
+                continue
             if ctx.company.casefold() not in (candidate["text"] + " " + title).casefold():
                 continue
             seen.add(url)
             leads.append(
-                {"name": name, "title": title, "source_url": url, "from_search_result": not candidate["opened"]}
+                {
+                    "name": name,
+                    "title": title,
+                    "source_url": url,
+                    "source_title": candidate["title"],
+                    "from_search_result": True,
+                    "date": candidate["date"] or _today().isoformat(),
+                    "date_kind": "published" if candidate["date"] else "read",
+                }
             )
-    ctx.save("recruiter", "recruiter", payload={"leads": leads, "not_found": not leads})
+    ctx.save(
+        "recruiter",
+        "recruiter",
+        payload={"leads": leads, "not_found": not leads, "state": "found" if leads else "nothing_found"},
+    )
 
 
 def _standard_steps(ctx: Context, topics: set[str] | None = None) -> list[tuple[str, Callable[[], None]]]:
@@ -1230,6 +1364,42 @@ def _standard_steps(ctx: Context, topics: set[str] | None = None) -> list[tuple[
     return steps
 
 
+def mark_research_sections(ctx: Context) -> None:
+    covered = jobs_cash_in.covered_topics(ctx.application["id"])
+    for topic, _kind, _query, _recent in TOPICS:
+        if topic not in covered:
+            ctx.mark_searching("research", topic)
+    if "interview_reports" not in covered:
+        ctx.mark_searching("interview_reports", "interview_reports")
+    if "recruiter" not in covered:
+        ctx.mark_searching("recruiter", "recruiter")
+
+
+def fill_missing_research(writer: Context, saved_topics: set[str], kept_topics: set[str]) -> None:
+    missing = {
+        topic
+        for topic, _kind, _query, _recent in TOPICS
+        if topic not in saved_topics and topic not in kept_topics
+    }
+    if "interview_reports" not in saved_topics and "interview_report" not in kept_topics:
+        missing.add("interview_reports")
+    if "recruiter" not in saved_topics and "recruiter" not in kept_topics:
+        missing.add("recruiter")
+    if not missing:
+        return
+    writer.runner.agent_mode = False
+    try:
+        writer.runner.sections(_standard_steps(writer, missing))
+    except StopRun as stop:
+        if stop.state == "search_limit":
+            for name in writer.runner.incomplete:
+                if name in missing:
+                    writer.save_failure(name, stop.reason)
+        else:
+            raise
+    saved_topics.update(missing)
+
+
 def _research_worker(run_id: str, application: dict, resume_text: str, profile: dict | None) -> None:
     from backend.app import jobs_graph
 
@@ -1246,6 +1416,7 @@ def _research_worker(run_id: str, application: dict, resume_text: str, profile: 
         return
     runner = Runner(run)
     ctx = Context(runner, application, resume, profile, run)
+    mark_research_sections(ctx)
     db.update_agent_run(
         run_id,
         research_mode="standard",
@@ -1307,6 +1478,72 @@ def start_research(
     jobs_cash_in.apply_reuse(application, run, start_on, snapshot)
     profile = db.get_profile()
     start_background(lambda: _research_worker(run["id"], application, text, profile))
+    return run
+
+
+def _failed_section_item(application_id: str, section: str) -> dict | None:
+    kind = "research" if section in {"what_it_does", "size", "recent_news", "layoffs"} else section
+    for item in db.list_agent_items(application_id):
+        if item["kind"] != kind:
+            continue
+        payload = item.get("payload") or {}
+        if kind == "research" and payload.get("topic") != section:
+            continue
+        if payload.get("state") == "failed":
+            return item
+    return None
+
+
+def _retry_worker(run_id: str, application: dict, resume_text: str, profile: dict | None, section: str) -> None:
+    run = db.get_agent_run(run_id)
+    assert run is not None
+    runner = Runner(run)
+    ctx = Context(runner, application, agent_text.remove_contact_details(resume_text, profile), profile, run)
+    kind = "research" if section in {"what_it_does", "size", "recent_news", "layoffs"} else section
+    ctx.mark_searching(kind, section)
+    db.update_agent_run(run_id, research_mode="standard")
+    _execute(runner, _standard_steps(ctx, {section}))
+
+
+def retry_research_section(application: dict, section: str) -> dict:
+    if section not in RETRY_SECTIONS:
+        raise AgentError(400, "Choose a research section to retry.")
+    if not money_ai.writing_configured():
+        raise AgentError(503, NOT_SET_UP)
+    if db.running_agent_run(application["id"], "research"):
+        raise AgentError(409, "Research and drafts is already running for this application.")
+    item = _failed_section_item(application["id"], section)
+    if item is None:
+        raise AgentError(409, "That section is not waiting to retry.")
+    runs = [run for run in db.list_agent_runs(application["id"]) if run["kind"] == "research"]
+    if not runs:
+        raise AgentError(409, "Run research before retrying a section.")
+    previous = runs[0]
+    resume = _resume_for(application, previous.get("resume_id"))
+    text = (previous.get("resume_text") or "").strip() or _resume_file_text(resume)
+    if not text:
+        raise AgentError(
+            422,
+            "We couldn't read text from that resume file. Paste your resume text for this run.",
+            needs="resume_text",
+        )
+    kind = "research" if section in {"what_it_does", "size", "recent_news", "layoffs"} else section
+    payload = dict(item.get("payload") or {})
+    payload["state"] = "searching"
+    payload.pop("error", None)
+    db.update_agent_item(item["id"], payload=payload)
+    run = db.create_agent_run(
+        {
+            "kind": "research",
+            "application_id": application["id"],
+            "resume_id": resume["id"],
+            "resume_name": resume["original_name"],
+            "resume_text": previous.get("resume_text"),
+            "started_at": _stamp(),
+        }
+    )
+    profile = db.get_profile()
+    start_background(lambda: _retry_worker(run["id"], application, text, profile, section))
     return run
 
 

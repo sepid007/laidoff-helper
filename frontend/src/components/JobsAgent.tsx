@@ -21,6 +21,7 @@ import {
   startDraft,
   startInterviewPrep,
   startResearch,
+  retryResearchSection,
 } from "../api";
 import Button from "./shared/Button";
 import Field from "./shared/Field";
@@ -304,6 +305,9 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
             return;
           }
           if (run.state === "running") {
+            if (run.kind === "research") {
+              await load(false);
+            }
             setRunning(run);
           } else {
             setRunning(null);
@@ -404,6 +408,18 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
         return;
       }
       setError(message(err, "Could not get new questions"));
+    }
+  }
+
+  async function handleRetry(section: string) {
+    setError("");
+    setNotice("");
+    try {
+      const run = await retryResearchSection(application.id, section);
+      setRunning(run);
+      await load(false);
+    } catch (err) {
+      setError(message(err, "Could not retry that section"));
     }
   }
 
@@ -548,6 +564,7 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
   const lastRun = runs.find((run) => run.kind !== "prepare");
   const stopped = running ? null : stoppedMessage(lastRun);
   const researchRunning = running?.state === "running";
+  const researchSectionRunning = running?.kind === "research" && running.state === "running";
 
   function reusedLine(item: AgentItem) {
     const company = item.payload.reused_from_company;
@@ -793,22 +810,57 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
     );
   }
 
+  function sectionStatus(item: AgentItem | undefined, shown: number) {
+    if (!item) {
+      return researchSectionRunning ? "searching" : "nothing_found";
+    }
+    if (item.payload.state === "searching" || item.payload.state === "failed") {
+      return item.payload.state;
+    }
+    if (shown > 0) {
+      return "found";
+    }
+    if (item.payload.state === "nothing_found" || item.payload.not_found || shown === 0) {
+      return "nothing_found";
+    }
+    return "found";
+  }
+
+  function sectionActions(item: AgentItem | undefined, section: string, name: string) {
+    if (!item || item.payload.state === "searching") {
+      return null;
+    }
+    if (item.payload.state === "failed") {
+      return (
+        <div className="jobs-actions">
+          <Button type="button" disabled={Boolean(researchRunning)} onClick={() => void handleRetry(section)}>
+            Retry
+            <span className="visually-hidden"> {name}</span>
+          </Button>
+        </div>
+      );
+    }
+    return itemActions(item, name);
+  }
+
   function topicCard(topic: string) {
     const item = ofKind("research").find((entry) => entry.payload.topic === topic);
-    if (!item) {
+    const facts = (item?.payload.facts ?? []).filter((fact) => fact.source_url && fact.date);
+    const status = sectionStatus(item, facts.length);
+    if (!item && !researchSectionRunning && !showResearchSections) {
       return null;
     }
     const label = SECTION_LABELS[topic];
-    const facts = item.payload.facts ?? [];
     return (
-      <article className="agent-card" key={item.id}>
+      <article className="agent-card" key={item?.id ?? topic}>
         <h6>{label}</h6>
-        {stateLabel(item)}
-        {reusedLine(item)}
-        {item.payload.incomplete_reason ? <p>Incomplete: {item.payload.incomplete_reason}</p> : null}
-        {facts.length === 0 ? (
-          <p>Not found</p>
-        ) : (
+        {item && status !== "searching" && status !== "failed" ? stateLabel(item) : null}
+        {item ? reusedLine(item) : null}
+        {item?.payload.incomplete_reason ? <p>Incomplete: {item.payload.incomplete_reason}</p> : null}
+        {status === "searching" ? <p>Searching</p> : null}
+        {status === "nothing_found" ? <p>Nothing found</p> : null}
+        {status === "failed" ? <p>Failed{item?.payload.error ? `: ${item.payload.error}` : ""}</p> : null}
+        {status === "found" ? (
           <ul className="agent-list">
             {facts.map((fact, index) => (
               <li key={index}>
@@ -826,20 +878,22 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
               </li>
             ))}
           </ul>
-        )}
-        {itemActions(item, label)}
+        ) : null}
+        {sectionActions(item, topic, label)}
       </article>
     );
   }
 
-  function reportsCard(item: AgentItem) {
-    const reports = item.payload.reports ?? [];
+  function reportsCard(item: AgentItem | undefined) {
+    const reports = (item?.payload.reports ?? []).filter((report) => report.source_url && report.date);
+    const status = sectionStatus(item, reports.length);
     return (
-      <article className="agent-card" key={item.id}>
-        {stateLabel(item)}
-        {reports.length === 0 ? (
-          <p>Not found</p>
-        ) : (
+      <article className="agent-card" key={item?.id ?? "interview_reports"}>
+        {item && status !== "searching" && status !== "failed" ? stateLabel(item) : null}
+        {status === "searching" ? <p>Searching</p> : null}
+        {status === "nothing_found" ? <p>Nothing found</p> : null}
+        {status === "failed" ? <p>Failed{item?.payload.error ? `: ${item.payload.error}` : ""}</p> : null}
+        {status === "found" ? (
           <ul className="agent-list">
             {reports.map((report, index) => (
               <li key={index}>
@@ -858,25 +912,27 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
                 ) : null}
                 <p className="hint">
                   <SourceLink url={report.source_url} title={report.source_title} /> ·{" "}
-                  {report.date_kind === "published" && report.date ? `Published ${report.date}` : "Date not shown"}
+                  {report.date_kind === "published" ? "Published" : "Date read"} {report.date}
                 </p>
               </li>
             ))}
           </ul>
-        )}
-        {itemActions(item, "interview reports")}
+        ) : null}
+        {sectionActions(item, "interview_reports", "interview reports")}
       </article>
     );
   }
 
-  function recruiterCard(item: AgentItem) {
-    const leads = item.payload.leads ?? [];
+  function recruiterCard(item: AgentItem | undefined) {
+    const leads = (item?.payload.leads ?? []).filter((lead) => lead.source_url && lead.date && lead.name && lead.title);
+    const status = sectionStatus(item, leads.length);
     return (
-      <article className="agent-card" key={item.id}>
-        {stateLabel(item)}
-        {leads.length === 0 ? (
-          <p>Not found</p>
-        ) : (
+      <article className="agent-card" key={item?.id ?? "recruiter"}>
+        {item && status !== "searching" && status !== "failed" ? stateLabel(item) : null}
+        {status === "searching" ? <p>Searching</p> : null}
+        {status === "nothing_found" ? <p>Nothing found</p> : null}
+        {status === "failed" ? <p>Failed{item?.payload.error ? `: ${item.payload.error}` : ""}</p> : null}
+        {status === "found" ? (
           <ul className="agent-list">
             {leads.map((lead, index) => (
               <li key={index}>
@@ -890,14 +946,15 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
                   </>
                 ) : null}
                 <p className="hint">
-                  <SourceLink url={lead.source_url} />
+                  <SourceLink url={lead.source_url} title={lead.source_title} /> ·{" "}
+                  {lead.date_kind === "published" ? "Published" : "Date read"} {lead.date}
                   {lead.from_search_result ? " · From search results; page not opened" : null}
                 </p>
               </li>
             ))}
           </ul>
-        )}
-        {itemActions(item, "recruiter leads")}
+        ) : null}
+        {sectionActions(item, "recruiter", "recruiter leads")}
       </article>
     );
   }
@@ -1023,6 +1080,8 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
   const hasResearch = ofKind("research").length > 0;
   const reports = ofKind("interview_reports");
   const recruiters = ofKind("recruiter");
+  const showResearchSections =
+    hasResearch || reports.length > 0 || recruiters.length > 0 || researchSectionRunning;
   const questions = ofKind("practice_questions");
   const showQuestions = questions.length > 0 || application.status === "Interview";
 
@@ -1384,24 +1443,24 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
         </div>
       ) : null}
 
-      {hasResearch ? (
+      {showResearchSections ? (
         <div className="agent-section">
           <h5>Company research</h5>
           <div className="agent-grid">{RESEARCH_TOPICS.map(topicCard)}</div>
         </div>
       ) : null}
 
-      {reports.length > 0 ? (
+      {showResearchSections ? (
         <div className="agent-section">
           <h5>Interview reports</h5>
-          <div className="agent-grid">{reports.map(reportsCard)}</div>
+          <div className="agent-grid">{reportsCard(reports[0])}</div>
         </div>
       ) : null}
 
-      {recruiters.length > 0 ? (
+      {showResearchSections ? (
         <div className="agent-section">
           <h5>Recruiter</h5>
-          {recruiters.map(recruiterCard)}
+          {recruiterCard(recruiters[0])}
         </div>
       ) : null}
 

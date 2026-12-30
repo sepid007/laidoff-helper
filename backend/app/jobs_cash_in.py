@@ -62,6 +62,8 @@ def _usable(item: dict, run: dict | None, start_on: str) -> bool:
         return False
     if (item.get("payload") or {}).get("incomplete_reason"):
         return False
+    if (item.get("payload") or {}).get("state") in {"failed", "searching"}:
+        return False
     if not run or run.get("state") != "finished":
         return False
     return within_window(finish_date(item, run), start_on)
@@ -71,6 +73,8 @@ def _coverable(item: dict, run: dict | None, start_on: str) -> bool:
     if item.get("state") not in {"approved", "waiting"}:
         return False
     if (item.get("payload") or {}).get("incomplete_reason"):
+        return False
+    if (item.get("payload") or {}).get("state") in {"failed", "searching"}:
         return False
     return within_window(finish_date(item, run), start_on)
 

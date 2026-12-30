@@ -111,14 +111,17 @@ def test_scripted_calls_run_in_order_and_drafts_follow(agent: TestClient, web: F
     assert [step["action"] for step in actions(run)] == ["search_web", "open_page", "record_finding", "finish"]
     assert model.turn == 4
     assert run["finish_reason"] == "Found what the company does."
-    assert run["searches_used"] == 1
+    assert run["searches_used"] >= 1
     data = summary(agent, saved["id"])
     topic = next(item for item in items_of(data, "research") if item["payload"]["topic"] == "what_it_does")
     assert topic["state"] == "waiting"
     assert topic["payload"]["facts"][0]["supporting_text"] == QUOTE
     assert topic["payload"]["made_by"] == "agent"
     empty = [item for item in items_of(data, "research") if item["payload"]["topic"] != "what_it_does"]
-    assert empty and all(item["payload"]["not_found"] for item in empty)
+    assert {item["payload"]["topic"] for item in empty} == {"recent_news", "size", "layoffs"}
+    assert all(item["payload"]["state"] in {"found", "nothing_found"} for item in empty)
+    assert ("Northwind layoffs", "news") in web.searches
+    assert run["searches_used"] > 1
     assert items_of(data, "comparison") == [] and items_of(data, "cover_letter") == []
     assert any(step["detail"] == "Everything is waiting for your approval." for step in run["steps"])
 
@@ -143,16 +146,22 @@ def test_empty_search_can_be_followed_by_new_words(agent: TestClient, web: FakeW
         "no such company phrase (web)",
         "Northwind company overview (web)",
     ]
-    assert web.searches == [("no such company phrase", "web"), ("Northwind company overview", "web")]
+    assert web.searches[:2] == [("no such company phrase", "web"), ("Northwind company overview", "web")]
+    assert ("Northwind number of employees", "web") in web.searches
 
 
-def test_finish_before_the_search_limit_leaves_searches_unused(agent: TestClient, web: FakeWeb) -> None:
+def test_finish_before_the_search_limit_still_searches_required_sections(agent: TestClient, web: FakeWeb) -> None:
     use([finish("Enough for now.")])
     saved = ready_app(agent)
     run = run_of(agent, research(agent, saved["id"])["id"])
     assert run["state"] == "finished"
-    assert run["searches_used"] == 0
-    assert web.searches == []
+    assert run["searches_used"] > 0
+    assert ("Northwind company overview", "web") in web.searches
+    assert ("Northwind layoffs", "news") in web.searches
+    data = summary(agent, saved["id"])
+    topics = {item["payload"]["topic"]: item["payload"] for item in items_of(data, "research")}
+    assert set(topics) == {"what_it_does", "recent_news", "size", "layoffs"}
+    assert all(payload["state"] in {"found", "nothing_found", "failed"} for payload in topics.values())
     assert run["finish_reason"] == "Enough for now."
     assert actions(run)[-1]["reason"] == "Enough for now."
 
@@ -252,7 +261,8 @@ def test_action_time_and_cancel_limits_keep_findings(agent: TestClient, web: Fak
     assert run["actions_used"] == 60
     assert any("60-action" in step["detail"] for step in run["steps"])
     topic = next(item for item in items_of(summary(agent, saved["id"]), "research") if item["payload"]["topic"] == "layoffs")
-    assert "60-action" in topic["payload"]["incomplete_reason"]
+    assert topic["payload"]["state"] in {"found", "nothing_found", "failed"}
+    assert ("Northwind layoffs", "news") in web.searches
 
     def slow(query, kind, timeout):
         clock.advance(601)
@@ -290,7 +300,8 @@ def test_action_time_and_cancel_limits_keep_findings(agent: TestClient, web: Fak
     assert run["state"] == "cancelled"
     assert actions(run)
     topic = next(item for item in items_of(summary(agent, saved["id"]), "research") if item["payload"]["topic"] == "what_it_does")
-    assert topic["payload"]["facts"] == []
+    assert topic["payload"].get("reused_finished_on") or topic["payload"]["facts"] == []
+    assert not any(step.get("action") == "record_finding" and step.get("outcome") == "ran" for step in run["steps"])
 
 
 def test_finding_and_privacy_checks(agent: TestClient, web: FakeWeb) -> None:
@@ -347,6 +358,15 @@ def test_finding_and_privacy_checks(agent: TestClient, web: FakeWeb) -> None:
             ),
             call("search_web", query="site:linkedin.com/in Northwind recruiter", kind="web"),
             call("open_page", url="https://www.linkedin.com/in/patkim"),
+            call(
+                "record_finding",
+                topic="recruiter",
+                statement="Pat Kim recruits at Northwind.",
+                source="https://www.linkedin.com/in/patkim",
+                supporting_text="Technical Recruiter at Northwind.",
+                name="Pat Kim",
+                title="Technical Recruiter at Northwind",
+            ),
             call(
                 "record_finding",
                 topic="recruiter",

@@ -234,7 +234,16 @@ def build_graph(ctx: jobs_tools.AgentContext):
                         "supporting_text": finding["supporting_text"],
                     }
                 )
-            payload = {"topic": topic, "facts": facts, "not_found": not facts, "made_by": "agent"}
+            facts = [fact for fact in facts if fact.get("source_url") and fact.get("date")]
+            payload = {
+                "topic": topic,
+                "facts": facts,
+                "not_found": False,
+                "made_by": "agent",
+                "state": "found" if facts else "failed",
+            }
+            if not facts:
+                payload["error"] = stop_reason or "This section was not searched."
             if stop_reason and not facts:
                 payload["incomplete_reason"] = stop_reason
                 ctx.runner.incomplete.append(topic)
@@ -249,12 +258,20 @@ def build_graph(ctx: jobs_tools.AgentContext):
                         "role_match": finding.get("role_match") or "other_role",
                         "source_url": finding["source"],
                         "source_title": finding.get("source_title") or finding["source"],
-                        "date": finding.get("date"),
-                        "date_kind": finding.get("date_kind") or "not_shown",
+                        "date": finding.get("date") or db.local_today(),
+                        "date_kind": finding.get("date_kind") if finding.get("date") else "read",
                         "supporting_text": finding["supporting_text"],
                     }
                 )
-            payload = {"reports": reports, "not_found": not reports, "made_by": "agent"}
+            reports = [report for report in reports if report.get("source_url") and report.get("date")]
+            payload = {
+                "reports": reports,
+                "not_found": False,
+                "made_by": "agent",
+                "state": "failed" if not reports else "found",
+            }
+            if not reports:
+                payload["error"] = stop_reason or "This section was not searched."
             if stop_reason and not reports:
                 payload["incomplete_reason"] = stop_reason
                 ctx.runner.incomplete.append("interview_reports")
@@ -270,9 +287,19 @@ def build_graph(ctx: jobs_tools.AgentContext):
                         "source_url": finding["source"],
                         "from_search_result": bool(finding.get("from_search_result")),
                         "supporting_text": finding["supporting_text"],
+                        "date": finding.get("date") or db.local_today(),
+                        "date_kind": "published" if finding.get("date") else "read",
                     }
                 )
-            payload = {"leads": leads, "not_found": not leads, "made_by": "agent"}
+            leads = [lead for lead in leads if lead.get("source_url") and lead.get("date") and lead.get("name") and lead.get("title")]
+            payload = {
+                "leads": leads,
+                "not_found": False,
+                "made_by": "agent",
+                "state": "failed" if not leads else "found",
+            }
+            if not leads:
+                payload["error"] = stop_reason or "This section was not searched."
             if stop_reason and not leads:
                 payload["incomplete_reason"] = stop_reason
                 ctx.runner.incomplete.append("recruiter")
@@ -295,6 +322,85 @@ def build_graph(ctx: jobs_tools.AgentContext):
             writer.save("people_known", "people_known", payload=payload, sort_order=-10)
             ctx.saved_topics.add("people_known")
 
+    def _save_found() -> None:
+        for topic in jobs_tools.RESEARCH_TOPICS:
+            if topic in ctx.saved_topics or not _kept(topic):
+                continue
+            facts = []
+            for finding in _kept(topic):
+                if not finding.get("source") or not (finding.get("date") or db.local_today()):
+                    continue
+                facts.append(
+                    {
+                        "statement": finding["statement"],
+                        "source_url": finding["source"],
+                        "source_title": finding.get("source_title") or finding["source"],
+                        "date": finding.get("date") or db.local_today(),
+                        "date_kind": finding.get("date_kind") or "read",
+                        "supporting_text": finding["supporting_text"],
+                    }
+                )
+            if not facts:
+                continue
+            writer.save(
+                "research",
+                topic,
+                payload={
+                    "topic": topic,
+                    "facts": facts,
+                    "not_found": False,
+                    "made_by": "agent",
+                    "state": "found",
+                },
+            )
+            ctx.saved_topics.add(topic)
+        if "interview_reports" not in ctx.saved_topics and _kept("interview_report"):
+            reports = []
+            for finding in _kept("interview_report"):
+                if not finding.get("source"):
+                    continue
+                reports.append(
+                    {
+                        "summary": finding["statement"],
+                        "role_match": finding.get("role_match") or "other_role",
+                        "source_url": finding["source"],
+                        "source_title": finding.get("source_title") or finding["source"],
+                        "date": finding.get("date") or db.local_today(),
+                        "date_kind": finding.get("date_kind") if finding.get("date") else "read",
+                        "supporting_text": finding["supporting_text"],
+                    }
+                )
+            if reports:
+                writer.save(
+                    "interview_reports",
+                    "interview_reports",
+                    payload={"reports": reports, "not_found": False, "made_by": "agent", "state": "found"},
+                )
+                ctx.saved_topics.add("interview_reports")
+        if "recruiter" not in ctx.saved_topics and _kept("recruiter"):
+            leads = []
+            for finding in _kept("recruiter"):
+                if not finding.get("source") or not finding.get("name") or not finding.get("title"):
+                    continue
+                leads.append(
+                    {
+                        "name": finding.get("name"),
+                        "title": finding.get("title"),
+                        "source_url": finding["source"],
+                        "from_search_result": True,
+                        "supporting_text": finding["supporting_text"],
+                        "date": finding.get("date") or db.local_today(),
+                        "date_kind": "published" if finding.get("date") else "read",
+                    }
+                )
+            if leads:
+                writer.save(
+                    "recruiter",
+                    "recruiter",
+                    payload={"leads": leads, "not_found": False, "made_by": "agent", "state": "found"},
+                )
+                ctx.saved_topics.add("recruiter")
+
     def sections_node(_state: ResearchState) -> dict:
         if ctx.finish_reason:
             db.update_agent_run(ctx.run["id"], finish_reason=ctx.finish_reason)
@@ -302,6 +408,14 @@ def build_graph(ctx: jobs_tools.AgentContext):
             ctx.runner.log("stopped", ctx.stop.reason)
         elif ctx.stop and "60-action" in ctx.stop.reason:
             ctx.runner.log("stopped", ctx.stop.reason)
+        _save_found()
+        kept = {item["topic"] for item in ctx.findings}
+        if not (ctx.stop and ctx.stop.state in {"cancelled", "time_limit"}):
+            try:
+                jobs_agent.fill_missing_research(writer, ctx.saved_topics, kept)
+            except jobs_agent.StopRun as stop:
+                ctx.stop = stop
+                ctx.runner.log("stopped", stop.reason)
         _save_research()
         return {}
 
@@ -383,6 +497,7 @@ def run_research(run: dict, application: dict, resume: str, profile: dict | None
     runner = jobs_agent.Runner(run, agent_mode=True)
     ctx = jobs_tools.AgentContext(runner, application, resume, profile or {}, run)
     ctx.saved_topics.update(jobs_cash_in.covered_topics(application["id"]))
+    jobs_agent.mark_research_sections(jobs_agent.Context(runner, application, resume, profile, run))
     db.update_agent_run(run["id"], research_mode="agent")
     agent_tracing.set_mask_values(resume=resume, profile=profile or {}, people_names=[])
     handler = agent_tracing.handler_for_run(run["id"], application["id"], resume_text=resume)
