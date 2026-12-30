@@ -536,7 +536,7 @@ laidoff-helper/
 │   └── vite.config.ts
 ├── docs/
 │   ├── SECURITY.md
-│   ├── design/              Design guide and reference images
+│   ├── design/              Design guide
 │   └── screenshots/         Images used in this README
 ├── specs/                   Spec, plan, and tasks for each feature
 └── .env.example             Template for your keys

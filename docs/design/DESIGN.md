@@ -9,7 +9,7 @@
 - Do not use Attio's logo, text, illustrations or exact layouts
 
 ## Navigation bar
-Reference: docs/design/attio-navbar.png (style only, no Attio logo or text)
+Reference: Attio's website navigation (style only, no Attio logo or text). Reference screenshots are not kept in this repo.
 - Full-width white bar at the top of the page, not a rounded card
 - Height 64px, 1px bottom border (#E6E7EA), no shadow; stays on top when scrolling
 - Left: app name in semibold near-black, then the links after a 48px gap
