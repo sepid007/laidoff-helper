@@ -261,9 +261,7 @@ def search_my_people(ctx: AgentContext, query: str, reason: str = "") -> str:
             ctx.mask_people.add(person["name"])
             from backend.app import agent_tracing
 
-            agent_tracing._mask_values.setdefault("people", [])
-            if person["name"] not in agent_tracing._mask_values["people"]:
-                agent_tracing._mask_values["people"].append(person["name"])
+            agent_tracing.mask_person(person["name"])
         lines.append(
             f"{person['id']} | {person.get('name') or ''} | {person.get('company') or ''} | {person.get('how_known') or ''}"
         )

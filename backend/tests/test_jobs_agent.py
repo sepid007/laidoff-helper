@@ -1292,7 +1292,7 @@ def test_research_continues_when_web_research_is_unavailable(
     run = research(client, saved["id"])
     data = run_of(client, run["id"])
     assert data["state"] == "finished"
-    assert any(step["detail"] == "Web research is unavailable" for step in data["steps"])
+    assert any(step["detail"].startswith("Web research is unavailable") for step in data["steps"])
     assert "secret" not in json.dumps(data)
     summary_data = summary(client, saved["id"])
     assert summary_data["fit"]["available"] is True
@@ -1405,7 +1405,7 @@ def test_used_credits_do_not_fail_the_run(agent: TestClient, monkeypatch: pytest
     run = research(agent, saved["id"])
     data = run_of(agent, run["id"])
     assert data["state"] == "finished"
-    assert any(step["detail"] == "Web research is unavailable" for step in data["steps"])
+    assert any(step["detail"].startswith("Web research is unavailable") for step in data["steps"])
     assert summary(agent, saved["id"])["fit"]["available"] is True
 
 

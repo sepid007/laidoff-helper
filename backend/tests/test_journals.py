@@ -1,7 +1,8 @@
 from fastapi.testclient import TestClient
 
 from backend.app import db
-from backend.tests.conftest import save_profile
+from backend.app.accounts import Account
+from backend.tests.conftest import OWNER_EMAIL, PASSWORD, client_for, save_profile
 
 
 def test_journals_require_a_profile(client: TestClient) -> None:
@@ -180,7 +181,7 @@ def test_existing_undated_journal_text_is_assigned_a_date(client: TestClient) ->
     from backend.app.api.journals import _sessions
     from backend.app.journal_crypto import encrypt
 
-    ciphertext, nonce, tag = encrypt(_sessions[headers["X-Journal-Token"]], "unknown", "Already written")
+    ciphertext, nonce, tag = encrypt(_sessions[headers["X-Journal-Token"]].key, "unknown", "Already written")
     db.save_journal_row(
         {
             "entry_date": "unknown",
@@ -197,3 +198,34 @@ def test_existing_undated_journal_text_is_assigned_a_date(client: TestClient) ->
     assert len(journals) == 1
     assert journals[0]["body"] == "Already written"
     assert journals[0]["entry_date"] == "2026-12-20"
+
+
+def test_a_journal_token_works_only_for_its_login(client: TestClient, second_client: TestClient, owner: Account) -> None:
+    headers = _headers(client)
+    other_browser = client_for(owner)
+    locked = {"detail": "Journals are locked"}
+    for browser in (second_client, other_browser):
+        if browser is second_client:
+            save_profile(browser)
+        answer = browser.get("/api/journals", headers=headers)
+        assert (answer.status_code, answer.json()) == (401, locked)
+    assert client.get("/api/journals", headers=headers).status_code == 200
+
+    client.post("/api/auth/login", json={"email": OWNER_EMAIL, "password": PASSWORD})
+    assert client.get("/api/journals", headers=headers).json() == locked
+
+
+def test_logging_out_locks_the_journals(client: TestClient) -> None:
+    from backend.app.api import journals
+
+    token = _headers(client)["X-Journal-Token"]
+    assert token in journals._sessions
+    client.post("/api/auth/logout")
+    assert token not in journals._sessions
+
+
+def test_resetting_journals_leaves_other_people_unlocked(client: TestClient, second_client: TestClient) -> None:
+    mine, theirs = _headers(client), _headers(second_client)
+    assert client.post("/api/journals/reset").status_code == 204
+    assert client.get("/api/journals", headers=mine).status_code == 401
+    assert second_client.get("/api/journals", headers=theirs).status_code == 200

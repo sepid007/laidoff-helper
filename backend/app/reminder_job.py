@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from backend.app import db
+from backend.app.current_user import require_current
 from backend.app.emailer import reminder_message, saved_profile_email, send_to_saved_email
 
 OFFSET_DELTAS = {
@@ -102,6 +103,8 @@ def list_failed_reminders() -> list[dict]:
 
 
 def process_due_reminders(now: datetime | None = None) -> None:
+    if require_current().is_demo:
+        return
     current = now or datetime.now(timezone.utc)
     email = saved_profile_email()
     with db.connect() as connection:

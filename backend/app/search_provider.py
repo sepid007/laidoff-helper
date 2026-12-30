@@ -12,6 +12,7 @@ from backend.app.agent_web import SearchResult, SearchUnavailable, TAG_RE
 
 TAVILY_URL = "https://api.tavily.com/search"
 RESEARCH_UNAVAILABLE = "Web research is unavailable"
+NO_KEY = f"{RESEARCH_UNAVAILABLE}. Add TAVILY_API_KEY to .env and restart Dorood."
 DEFAULT_PROVIDER = "tavily"
 PROVIDERS = (DEFAULT_PROVIDER,)
 USER_AGENT = "LaidOffHelper/1.0 (personal job research; local app)"
@@ -77,7 +78,7 @@ class TavilyProvider:
     def search(self, query: str, kind: str, timeout: float) -> SearchCall:
         key = os.environ.get("TAVILY_API_KEY", "").strip()
         if not key:
-            raise SearchUnavailable(RESEARCH_UNAVAILABLE)
+            raise SearchUnavailable(NO_KEY)
         payload: dict[str, object] = {
             "query": query,
             "search_depth": "basic",

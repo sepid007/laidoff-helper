@@ -1,12 +1,11 @@
 import json
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import pytest
 
 from backend.app import agent_web, db, search_provider
+from backend.app.accounts import Account
 from backend.app.agent_web import Fetched
-from backend.app.db import init_db
 
 ROBOTS_OPEN = Fetched(200, "https://example.com/robots.txt", "text/plain", b"User-agent: *\nAllow: /\n")
 ROBOTS_CLOSED = Fetched(200, "https://example.com/robots.txt", "text/plain", b"User-agent: *\nDisallow: /\n")
@@ -160,10 +159,8 @@ def test_read_page_reports_unreachable(pages: dict) -> None:
 
 
 @pytest.fixture()
-def search_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LAIDOFF_DATA_DIR", str(tmp_path / "data"))
-    init_db()
-    agent_web.load_search_provider()
+def search_data(owner: Account) -> None:
+    """One signed-in user with an empty database."""
 
 
 def _tavily_body(**overrides: object) -> dict:

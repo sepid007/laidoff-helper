@@ -56,7 +56,7 @@ def complete(system: str, user: str, timeout: float = 30) -> str:
         return _completer(system, user)
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
     if not api_key:
-        raise MoneyHelpUnavailable("Writing help is not set up")
+        raise MoneyHelpUnavailable("Writing help is not set up. Add OPENAI_API_KEY to .env and restart Dorood.")
     payload = json.dumps(
         {
             "model": "gpt-6-luna",

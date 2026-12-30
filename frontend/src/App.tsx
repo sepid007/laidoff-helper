@@ -1,159 +1,142 @@
-import { useEffect, useState } from "react";
-import { Profile, getProfile } from "./api";
-import Checklist from "./components/Checklist";
-import FileUpload from "./components/FileUpload";
-import Calendar from "./components/Calendar";
-import Money from "./components/Money";
-import People from "./components/People";
-import Jobs from "./components/Jobs";
-import Journals from "./components/Journals";
-import NavBar from "./components/NavBar";
-import ProfileForm from "./components/ProfileForm";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Session, getSession, logOut, setSessionEndedHandler } from "./api";
+import AuthPage from "./components/auth/AuthPage";
+import SignedIn, { SECTIONS } from "./components/SignedIn";
 import StatusMessage from "./components/shared/StatusMessage";
 
-const SECTIONS = ["#profile", "#files", "#checklist", "#journals", "#calendar", "#money", "#people", "#jobs"];
+const AUTH_PAGES = ["#login", "#signup", "#reset", "#confirm"];
+const HOME = "#profile";
+const SIGNED_OUT = "You were signed out. Log in to continue.";
 
-function currentSection() {
-  const hash = window.location.hash.split("?")[0];
-  return SECTIONS.includes(hash) ? hash : "#profile";
+function page(hash: string) {
+  return hash.split("?")[0];
 }
 
 export default function App() {
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [ready, setReady] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState("");
-  const [section, setSection] = useState(currentSection());
+  const [notice, setNotice] = useState("");
+  const [hash, setHash] = useState(window.location.hash);
+  const wanted = useRef(HOME);
 
-  useEffect(() => {
-    const toTop = () => {
-      window.scrollTo(0, 0);
-    };
-    const sync = () => {
-      setSection(currentSection());
-      toTop();
-      window.requestAnimationFrame(toTop);
-    };
-    if ("scrollRestoration" in window.history) {
-      window.history.scrollRestoration = "manual";
+  const replaceHash = useCallback((next: string) => {
+    window.history.replaceState(null, "", next);
+    setHash(next);
+  }, []);
+
+  const loadSession = useCallback(async () => {
+    setError("");
+    try {
+      setSession(await getSession());
+    } catch {
+      setSession(null);
+      setError("Dorood could not be reached. Check that it is running, then try again.");
     }
-    toTop();
-    window.addEventListener("hashchange", sync);
-    window.addEventListener("popstate", sync);
-    window.addEventListener("sectionchange", sync);
-    return () => {
-      window.removeEventListener("hashchange", sync);
-      window.removeEventListener("popstate", sync);
-      window.removeEventListener("sectionchange", sync);
-    };
   }, []);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
-    const frame = window.requestAnimationFrame(() => window.scrollTo(0, 0));
-    return () => window.cancelAnimationFrame(frame);
-  }, [section, ready]);
+    void loadSession();
+    setSessionEndedHandler(() => {
+      setNotice(SIGNED_OUT);
+      setSession((current) => ({ signed_in: false, email_enabled: current?.email_enabled ?? false }));
+    });
+    const syncHash = () => setHash(window.location.hash);
+    // A page the browser kept in memory may belong to a session that has ended
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        setSession(null);
+        void loadSession();
+      }
+    };
+    // Another tab may have logged out or signed in as someone else
+    const returned = () => {
+      if (document.visibilityState === "visible") {
+        getSession().then(setSession, () => undefined);
+      }
+    };
+    window.addEventListener("hashchange", syncHash);
+    window.addEventListener("popstate", syncHash);
+    window.addEventListener("sectionchange", syncHash);
+    window.addEventListener("pageshow", restored);
+    document.addEventListener("visibilitychange", returned);
+    return () => {
+      setSessionEndedHandler(() => undefined);
+      window.removeEventListener("hashchange", syncHash);
+      window.removeEventListener("popstate", syncHash);
+      window.removeEventListener("sectionchange", syncHash);
+      window.removeEventListener("pageshow", restored);
+      document.removeEventListener("visibilitychange", returned);
+    };
+  }, [loadSession]);
 
-  async function loadProfile() {
-    setError("");
-    setReady(false);
-    try {
-      setProfile(await getProfile());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load profile");
-    } finally {
-      setReady(true);
+  const signedIn = session?.signed_in ?? null;
+  const onAuthPage = AUTH_PAGES.includes(page(hash));
+
+  useEffect(() => {
+    if (signedIn === false && !onAuthPage) {
+      wanted.current = SECTIONS.includes(page(hash)) ? hash : HOME;
+      replaceHash("#login");
     }
+    if (signedIn && ["#login", "#signup"].includes(page(hash))) {
+      replaceHash(HOME);
+    }
+  }, [signedIn, onAuthPage, hash, replaceHash]);
+
+  async function handleSignedIn() {
+    setNotice("");
+    replaceHash(wanted.current);
+    wanted.current = HOME;
+    setSession(null);
+    await loadSession();
   }
 
-  useEffect(() => {
-    void loadProfile();
-  }, []);
+  async function handleLogOut() {
+    setError("");
+    try {
+      await logOut();
+    } catch {
+      setError("Could not log out. You are still signed in. Try again.");
+      return;
+    }
+    setNotice("");
+    wanted.current = HOME;
+    replaceHash("#login");
+    setSession({ signed_in: false, email_enabled: session?.email_enabled ?? false });
+  }
 
-  if (!ready) {
+  if (!session) {
     return (
-      <>
-        <NavBar />
-        <main>
-          <header className="page-header">
-            <h1>LaidOff Helper</h1>
-          </header>
+      <main className="auth-page">
+        {error ? (
+          <StatusMessage kind="error" message={error} onRetry={() => void loadSession()} />
+        ) : (
           <StatusMessage kind="loading" message="Loading..." />
-        </main>
-      </>
+        )}
+      </main>
     );
   }
 
+  if (onAuthPage && !(session.signed_in && ["#login", "#signup"].includes(page(hash)))) {
+    return (
+      <AuthPage
+        hash={hash}
+        emailEnabled={session.email_enabled}
+        notice={notice}
+        onSignedIn={handleSignedIn}
+        onPasswordChanged={(message) => {
+          setNotice(message);
+          setSession({ ...session, signed_in: false });
+          replaceHash("#login");
+        }}
+      />
+    );
+  }
+
+  if (!session.signed_in) {
+    return null; // The effect above is changing the address to login
+  }
+
   return (
-    <>
-      <NavBar />
-    <main
-      className={
-        section === "#profile"
-          ? "profile-page"
-          : section === "#files"
-            ? "files-page"
-            : section === "#checklist"
-              ? "checklist-page"
-              : section === "#journals"
-                ? "journals-page"
-                : section === "#calendar"
-                  ? "calendar-page"
-                  : section === "#money"
-                    ? "money-page"
-                    : section === "#people"
-                      ? "people-page"
-                      : undefined
-      }
-    >
-      <header className="page-header">
-        <h1>LaidOff Helper</h1>
-        <p className="hint">Keep your profile, termination papers, and first-week tasks in one place.</p>
-      </header>
-      {error ? (
-        <StatusMessage
-          kind="error"
-          className="error"
-          message={error}
-          onRetry={() => {
-            void loadProfile();
-          }}
-        />
-      ) : null}
-      <div className="page-layout">
-        <div id="profile" className="page-side" hidden={section !== "#profile"}>
-          <ProfileForm initial={profile} onSaved={setProfile} />
-        </div>
-        <div className="page-main" hidden={section === "#profile"}>
-          {profile ? (
-            <>
-              <div hidden={section !== "#files"}>
-                <FileUpload />
-              </div>
-              <div hidden={section !== "#checklist"}>
-                <Checklist />
-              </div>
-              <div hidden={section !== "#journals"}>
-                <Journals active={section === "#journals"} />
-              </div>
-              <div hidden={section !== "#calendar"}>
-                <Calendar active={section === "#calendar"} />
-              </div>
-              <div id="money" hidden={section !== "#money"}>
-                <Money active={section === "#money"} />
-              </div>
-              <div id="people" hidden={section !== "#people"}>
-                <People active={section === "#people"} />
-              </div>
-              <div id="jobs" hidden={section !== "#jobs"}>
-                <Jobs active={section === "#jobs"} />
-              </div>
-            </>
-          ) : (
-            <StatusMessage kind="empty" message="Save a profile with your name first." />
-          )}
-        </div>
-      </div>
-    </main>
-    </>
+    <SignedIn key={session.email} email={session.email ?? ""} error={error} onLogOut={() => void handleLogOut()} />
   );
 }

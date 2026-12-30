@@ -1,6 +1,25 @@
 from pydantic import BaseModel, Field
 
 
+class LoginIn(BaseModel):
+    email: str = ""
+    password: str = Field(default="", repr=False)
+
+
+class ConfirmIn(BaseModel):
+    token: str = Field(default="", repr=False)
+    password: str = Field(default="", repr=False)
+
+
+class ForgotPasswordIn(BaseModel):
+    email: str = ""
+
+
+class ResetPasswordIn(BaseModel):
+    token: str = Field(default="", repr=False)
+    password: str = Field(default="", repr=False)
+
+
 class ProfileIn(BaseModel):
     name: str = ""
     last_employer: str | None = None

@@ -9,6 +9,21 @@ export function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+export function sessionAnswer(email: string | null, emailEnabled = false): Response {
+  return jsonResponse(
+    email
+      ? { signed_in: true, email_enabled: emailEnabled, email, is_demo: false }
+      : { signed_in: false, email_enabled: emailEnabled },
+  );
+}
+
+/** Answers as a signed-in person. Tests of the login pages use mockFetchAsIs instead. */
 export function mockFetch(handler: Handler) {
+  mockFetchAsIs((input, init) =>
+    String(input) === "/api/auth/session" ? sessionAnswer("alex@example.com") : handler(input, init),
+  );
+}
+
+export function mockFetchAsIs(handler: Handler) {
   vi.stubGlobal("fetch", vi.fn(handler));
 }

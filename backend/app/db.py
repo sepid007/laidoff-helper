@@ -7,6 +7,8 @@ import uuid
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from backend.app.current_user import require_current
+
 DEFAULT_TASKS = (
     "Create an EDD account",
     "Sign the paperwork",
@@ -44,17 +46,35 @@ def data_dir() -> Path:
     return configured_data_dir()
 
 
+def users_dir() -> Path:
+    return data_dir() / "users"
+
+
+def user_dir() -> Path:
+    """The signed-in user's own folder. Raises NoCurrentUser when there is none."""
+    return users_dir() / require_current().folder
+
+
 def db_path() -> Path:
-    return data_dir() / "laidoff.db"
+    return user_dir() / "laidoff.db"
 
 
 def uploads_dir() -> Path:
-    return data_dir() / "uploads"
+    return user_dir() / "uploads"
+
+
+def make_private_dir(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.mkdir(mode=0o700, exist_ok=True)
 
 
 def connect() -> sqlite3.Connection:
-    data_dir().mkdir(parents=True, exist_ok=True)
-    uploads_dir().mkdir(parents=True, exist_ok=True)
+    """Open the current user's database. This is the ownership check for every record."""
+    uploads = uploads_dir()
+    if not uploads.is_dir():
+        make_private_dir(users_dir())
+        make_private_dir(user_dir())
+        make_private_dir(uploads)
     connection = sqlite3.connect(db_path())
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")

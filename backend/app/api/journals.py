@@ -1,16 +1,27 @@
 import hmac
 import secrets
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Header, HTTPException, Response
 
 from backend.app import db
+from backend.app.current_user import require_current
 from backend.app.journal_crypto import decrypt, derive_key, encrypt, new_salt, verifier
 from backend.app.models import JournalIn, JournalListOut, JournalOut, JournalPassword, JournalStatusOut, JournalTokenOut
 
 router = APIRouter()
 
-_sessions: dict[str, bytes] = {}
+
+@dataclass(frozen=True)
+class Unlocked:
+    user_id: str
+    session: str | None
+    key: bytes = field(repr=False)
+
+
+_sessions: dict[str, Unlocked] = {}
 MAX_WORDS = 1000
 
 
@@ -22,15 +33,27 @@ def _gate() -> None:
 
 
 def _key_for(token: str | None) -> bytes:
-    if not token or token not in _sessions:
+    user = require_current()
+    unlocked = _sessions.get(token or "")
+    if unlocked is None or (unlocked.user_id, unlocked.session) != (user.user_id, user.session):
         raise HTTPException(status_code=401, detail="Journals are locked")
-    return _sessions[token]
+    return unlocked.key
 
 
 def _open_session(key: bytes) -> str:
     token = secrets.token_urlsafe(32)
-    _sessions[token] = key
+    user = require_current()
+    _sessions[token] = Unlocked(user.user_id, user.session, key)
     return token
+
+
+def _lock(matches: Callable[[Unlocked], bool]) -> None:
+    for token in [token for token, unlocked in list(_sessions.items()) if matches(unlocked)]:
+        _sessions.pop(token, None)
+
+
+def lock_for_session(session: str) -> None:
+    _lock(lambda unlocked: unlocked.session == session)
 
 
 def _word_count(body: str) -> int:
@@ -186,4 +209,5 @@ def delete_journal(entry_date: str, x_journal_token: str | None = Header(default
 def reset_journals() -> None:
     _gate()
     db.reset_journals()
-    _sessions.clear()
+    user = require_current()
+    _lock(lambda unlocked: unlocked.user_id == user.user_id)

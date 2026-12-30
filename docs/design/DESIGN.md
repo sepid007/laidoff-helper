@@ -20,6 +20,6 @@ Reference: docs/design/attio-navbar.png (style only, no Attio logo or text)
 - Keyboard focus: visible 2px outline
 - Right side: empty unless the app has a real action. If so, one
   near-black button with white text, 8px radius
-- Below 768px: app name on the left, menu button on the right that opens
+- Below 1024px: app name on the left, menu button on the right that opens
   the links in a vertical list
 - Never use blue for nav links

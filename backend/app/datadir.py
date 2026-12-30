@@ -71,7 +71,7 @@ def require_safe_data_dir() -> Path:
     if not os.environ.get("LAIDOFF_DATA_DIR", "").strip():
         legacy_db = legacy_data_dir() / "laidoff.db"
         new_db = chosen / "laidoff.db"
-        if legacy_db.exists() and not new_db.exists():
+        if legacy_db.exists() and not new_db.exists() and not (chosen / "accounts.db").exists():
             raise SystemExit(legacy_move_steps())
 
     repo = git_root_for(chosen)

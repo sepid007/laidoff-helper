@@ -413,7 +413,7 @@ def run_research(run: dict, application: dict, resume: str, profile: dict | None
             jobs_agent._finish(runner, "failed", str(exc))
             return
         if isinstance(exc, agent_web.SearchUnavailable):
-            runner.log("error", jobs_agent.RESEARCH_UNAVAILABLE)
+            runner.log("error", str(exc))
             jobs_agent._finish(runner, "finished")
             return
         if ctx.saved_topics:

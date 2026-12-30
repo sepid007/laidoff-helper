@@ -18,7 +18,7 @@ type Handler = (
   body: unknown,
 ) => Response | Promise<Response> | Promise<Response | undefined> | undefined;
 
-const NOT_SET_UP = "The job agent is not set up. You can still add and edit applications by hand.";
+const NOT_SET_UP = "The job agent is not set up. Add OPENAI_API_KEY to .env and restart Dorood. You can still add and edit applications by hand.";
 
 const application = {
   id: "a1",
@@ -526,7 +526,7 @@ describe("agent panel", () => {
   it("keeps research available when web research is unavailable", async () => {
     const { container } = await renderJobs(() => undefined, { status: { writing: true, search: false } });
     expect(button(panel(container), "Research and drafts")?.disabled).toBe(false);
-    expect(panel(container).textContent).toContain("Web research is unavailable");
+    expect(panel(container).textContent).toContain("Web research is unavailable. Add TAVILY_API_KEY to .env and restart Dorood.");
     expect((panel(container).querySelector("#agent-search-provider") as HTMLSelectElement).value).toBe("tavily");
   });
 

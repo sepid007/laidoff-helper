@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
+import Button from "./shared/Button";
 
 type Props = {
   onProfile?: () => void;
+  email?: string;
+  onLogOut?: () => void;
 };
 
 const LINKS = [
@@ -15,7 +18,7 @@ const LINKS = [
   { href: "#jobs", label: "Jobs" },
 ];
 
-export default function NavBar({ onProfile }: Props) {
+export default function NavBar({ onProfile, email, onLogOut }: Props) {
   const [current, setCurrent] = useState(() => window.location.hash || "#profile");
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -72,6 +75,16 @@ export default function NavBar({ onProfile }: Props) {
             {link.label}
           </a>
         ))}
+        {onLogOut ? (
+          <div className="nav-account">
+            {email ? (
+              <span className="nav-email" title={email}>
+                {email}
+              </span>
+            ) : null}
+            <Button onClick={onLogOut}>Log out</Button>
+          </div>
+        ) : null}
       </div>
     </nav>
   );

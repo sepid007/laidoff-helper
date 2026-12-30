@@ -374,7 +374,7 @@ def test_missing_search_still_finishes_research(agent: TestClient) -> None:
     run = research(agent, saved["id"])
     data = run_of(agent, run["id"])
     assert data["state"] == "finished"
-    assert any(step["detail"] == "Web research is unavailable" for step in data["steps"])
+    assert any(step["detail"].startswith("Web research is unavailable") for step in data["steps"])
     assert summary(agent, saved["id"])["fit"]["available"] is True
 
 

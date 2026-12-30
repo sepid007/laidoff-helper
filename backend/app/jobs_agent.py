@@ -19,6 +19,7 @@ from backend.app import (
     posting_safety,
     search_guard,
 )
+from backend.app.current_user import as_user, require_current
 from backend.app.money_text import extract_text
 
 MAX_SEARCHES = 15
@@ -36,8 +37,7 @@ MAX_LETTER_WORDS = jobs_letter.MAX_BODY_WORDS
 
 CHECK_FAILED = "This draft could not be written from the resume alone."
 TOO_LONG = "Too long for one page."
-NOT_SET_UP = "The job agent is not set up. You can still add and edit applications by hand."
-RESEARCH_UNAVAILABLE = "Web research is unavailable"
+NOT_SET_UP = "The job agent is not set up. Add OPENAI_API_KEY to .env and restart Dorood. You can still add and edit applications by hand."
 UNREADABLE_LINK = "We couldn't read that link. Paste the job description text instead."
 NOT_A_POSTING = "We couldn't find a single job posting at that link. Paste the job description text instead."
 INTERRUPTED = "The app stopped during this run."
@@ -198,7 +198,14 @@ def _thread(work: Callable[[], None]) -> None:
 
 
 def start_background(work: Callable[[], None]) -> None:
-    (_starter or _thread)(work)
+    """Run work later as the user who asked for it. It keeps running if they log out."""
+    user = require_current()
+
+    def as_its_user() -> None:
+        with as_user(user.user_id, is_demo=user.is_demo):
+            work()
+
+    (_starter or _thread)(as_its_user)
 
 
 def _data(label: str, text: str | None) -> str:
@@ -325,8 +332,8 @@ class Runner:
             self.log("search", query, section)
         try:
             call = agent_web.search_call(query, kind, self.timeout(SEARCH_TIMEOUT))
-        except agent_web.SearchUnavailable:
-            self.log("error", RESEARCH_UNAVAILABLE, section)
+        except agent_web.SearchUnavailable as exc:
+            self.log("error", str(exc), section)
             return []
         except Exception:
             self.log("error", "The search failed", section)
@@ -408,8 +415,8 @@ def _execute(runner: Runner, steps: list[tuple[str, Callable[[], None]]]) -> Non
     except money_ai.MoneyHelpUnavailable as exc:
         runner.log("error", str(exc))
         _finish(runner, "failed", str(exc))
-    except agent_web.SearchUnavailable:
-        runner.log("error", RESEARCH_UNAVAILABLE)
+    except agent_web.SearchUnavailable as exc:
+        runner.log("error", str(exc))
         _finish(runner, "finished")
     except Exception:
         message = "Something went wrong during this run."

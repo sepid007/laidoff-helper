@@ -26,8 +26,8 @@ import Button from "./shared/Button";
 import Field from "./shared/Field";
 import StatusMessage from "./shared/StatusMessage";
 
-export const NOT_SET_UP = "The job agent is not set up. You can still add and edit applications by hand.";
-const RESEARCH_UNAVAILABLE = "Web research is unavailable";
+export const NOT_SET_UP = "The job agent is not set up. Add OPENAI_API_KEY to .env and restart Dorood. You can still add and edit applications by hand.";
+const RESEARCH_UNAVAILABLE = "Web research is unavailable. Add TAVILY_API_KEY to .env and restart Dorood.";
 const POLL_MS = 2000;
 
 const ACTION_LABELS: Record<string, string> = {

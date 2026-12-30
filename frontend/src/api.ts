@@ -35,8 +35,74 @@ export type ChecklistTask = {
   notes: TaskNote[];
 };
 
-function apiFetch(input: string, init?: RequestInit): Promise<Response> {
-  return fetch(input, { ...init, cache: "no-store" });
+export type Session = {
+  signed_in: boolean;
+  email_enabled: boolean;
+  email?: string;
+  is_demo?: boolean;
+};
+
+const SESSION_ENDED = "Log in to continue.";
+let onSessionEnded: () => void = () => undefined;
+
+export function setSessionEndedHandler(handler: () => void) {
+  onSessionEnded = handler;
+}
+
+async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
+  const response = await fetch(input, { ...init, cache: "no-store" });
+  // A wrong journal password is also a 401, so the message is checked too
+  if (response.status === 401 && (await readError(response.clone())) === SESSION_ENDED) {
+    onSessionEnded();
+  }
+  return response;
+}
+
+async function postAuth(action: string, body: Record<string, string>): Promise<{ signed_in?: boolean; detail?: string }> {
+  const response = await apiFetch(`/api/auth/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return response.json();
+}
+
+export async function getSession(): Promise<Session> {
+  const response = await apiFetch("/api/auth/session");
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return response.json();
+}
+
+export function signUp(email: string, password: string) {
+  return postAuth("signup", { email, password });
+}
+
+export function logIn(email: string, password: string) {
+  return postAuth("login", { email, password });
+}
+
+export function confirmEmail(token: string, password: string) {
+  return postAuth("confirm", { token, password });
+}
+
+export function askForReset(email: string) {
+  return postAuth("forgot-password", { email });
+}
+
+export function resetPassword(token: string, password: string) {
+  return postAuth("reset-password", { token, password });
+}
+
+export async function logOut(): Promise<void> {
+  const response = await apiFetch("/api/auth/logout", { method: "POST" });
+  if (!response.ok && response.status !== 401) {
+    throw new Error(await readError(response));
+  }
 }
 
 async function readError(response: Response): Promise<string> {

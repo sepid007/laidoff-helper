@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Callable
+from contextvars import ContextVar
 from typing import Any
 
 from langchain_core.callbacks import BaseCallbackHandler
@@ -12,7 +13,8 @@ PHONE_RE = re.compile(r"(?:\+?\d[\d\s().-]{6,}\d)")
 
 _client = None
 _handler_factory: Callable[[], Any] | None = None
-_mask_values: dict[str, Any] = {}
+# One set per run: each run has its own context, which LangGraph copies into its threads
+_mask_values: ContextVar[dict[str, Any] | None] = ContextVar("dorood_trace_masks", default=None)
 
 
 def set_handler_factory(factory: Callable[[], Any] | None) -> None:
@@ -31,8 +33,7 @@ def set_mask_values(
     people_names: list[str] | None = None,
 ) -> None:
     profile = profile or {}
-    _mask_values.clear()
-    _mask_values.update(
+    _mask_values.set(
         {
             "resume": resume or "",
             "name": (profile.get("name") or "").strip(),
@@ -48,6 +49,15 @@ def set_mask_values(
     )
 
 
+def mask_person(name: str) -> None:
+    """Also hide this name for the rest of the current run."""
+    values = _mask_values.get()
+    if values is None:
+        set_mask_values(people_names=[name])
+    elif name and name not in values["people"]:
+        values["people"].append(name)
+
+
 def _replace(text: str, needle: str, token: str) -> str:
     if not needle:
         return text
@@ -56,20 +66,21 @@ def _replace(text: str, needle: str, token: str) -> str:
 
 def _mask_text(text: str) -> str:
     masked = text
-    resume = _mask_values.get("resume") or ""
+    values = _mask_values.get() or {}
+    resume = values.get("resume") or ""
     if resume and resume in masked:
         masked = masked.replace(resume, "[resume]")
-    masked = _replace(masked, _mask_values.get("name") or "", "[my name]")
-    masked = _replace(masked, _mask_values.get("email") or "", "[my email]")
-    phone = _mask_values.get("phone") or ""
+    masked = _replace(masked, values.get("name") or "", "[my name]")
+    masked = _replace(masked, values.get("email") or "", "[my email]")
+    phone = values.get("phone") or ""
     if phone:
         masked = _replace(masked, phone, "[my phone]")
         digits = re.sub(r"\D", "", phone)
         if len(digits) >= 7:
             masked = re.sub(re.escape(digits), "[my phone]", masked)
-    for line in _mask_values.get("address_lines") or []:
+    for line in values.get("address_lines") or []:
         masked = _replace(masked, line, "[my address]")
-    for name in sorted(_mask_values.get("people") or [], key=len, reverse=True):
+    for name in sorted(values.get("people") or [], key=len, reverse=True):
         masked = _replace(masked, name, "[person]")
     masked = EMAIL_RE.sub("[email]", masked)
     masked = PHONE_RE.sub("[phone]", masked)

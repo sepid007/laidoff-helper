@@ -64,8 +64,6 @@ Reader = Callable[[str, float, bool], Page]
 
 _searcher: Searcher | None = None
 _reader: Reader | None = None
-_provider_name = "tavily"
-_provider_loaded = False
 
 
 def set_searcher(searcher: Searcher | None) -> None:
@@ -78,39 +76,21 @@ def set_reader(reader: Reader | None) -> None:
     _reader = reader
 
 
-def load_search_provider() -> None:
-    global _provider_name, _provider_loaded
+def current_search_provider() -> str:
+    """The signed-in user's own choice."""
     from backend.app import db, search_provider
 
-    saved = None
-    try:
-        if db.db_path().exists():
-            saved = db.get_app_setting("search_provider")
-    except Exception:
-        saved = None
-    if saved in search_provider.PROVIDERS:
-        _provider_name = saved
-    else:
-        _provider_name = search_provider.DEFAULT_PROVIDER
-    _provider_loaded = True
-
-
-def current_search_provider() -> str:
-    if not _provider_loaded:
-        load_search_provider()
-    return _provider_name
+    saved = db.get_app_setting("search_provider")
+    return saved if saved in search_provider.PROVIDERS else search_provider.DEFAULT_PROVIDER
 
 
 def set_search_provider(name: str) -> str:
-    global _provider_name, _provider_loaded
     from backend.app import db, search_provider
 
     if name not in search_provider.PROVIDERS:
         raise ValueError("Choose a search provider from the list.")
     db.save_app_setting("search_provider", name)
-    _provider_name = name
-    _provider_loaded = True
-    return _provider_name
+    return name
 
 
 def search_configured() -> bool:
@@ -426,7 +406,7 @@ def search_call(query: str, kind: str = "web", timeout: float = 10):
         return search_provider.SearchCall(results=_searcher(query, kind, timeout), credits=0)
     provider = search_provider.provider_for(current_search_provider())
     if not provider.configured():
-        raise SearchUnavailable(search_provider.RESEARCH_UNAVAILABLE)
+        raise SearchUnavailable(search_provider.NO_KEY)
     cached = _cached_results(provider.name, query, kind)
     if cached is not None:
         return search_provider.SearchCall(results=cached, credits=0, cached=True)

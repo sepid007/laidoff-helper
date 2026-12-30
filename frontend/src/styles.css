@@ -152,7 +152,8 @@ a {
   color: var(--nav-text);
 }
 
-@media (max-width: 767px) {
+/* Eight links and Log out need 1024px. Narrower than that, they go in the menu. */
+@media (max-width: 1023px) {
   .nav-bar {
     flex-wrap: wrap;
   }
@@ -1465,6 +1466,11 @@ main:has(#jobs:not([hidden])) .page-header {
 
 .agent-prepare h3,
 .agent-prepare h4,
+.agent-panel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .agent-panel h4,
 .agent-panel h5,
 .agent-panel h6 {
@@ -3795,4 +3801,226 @@ main.people-page .page-header {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* Login pages */
+.auth-page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  max-width: 432px;
+  min-height: 100vh;
+  padding: 48px 16px;
+  color: var(--ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+body:has(.auth-page) {
+  background: var(--surface);
+}
+
+.auth-page h1 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.auth-page h1:focus,
+.auth-form > div:focus {
+  outline: none;
+}
+
+.auth-page .auth-line {
+  margin: 8px 0 0;
+  color: var(--status-gray-text);
+  font-size: 16px;
+}
+
+.auth-page .auth-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.auth-page .field {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.auth-page .field label {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.auth-page input {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #8b93a1;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px;
+}
+
+.auth-page .auth-hint {
+  margin: 0;
+  color: var(--status-gray-text);
+  font-size: 14px;
+}
+
+.auth-page .button {
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.auth-page .button:hover:not(:disabled) {
+  background: var(--row-hover);
+  color: var(--ink);
+}
+
+.auth-page .button.primary {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.auth-page .button.primary:hover:not(:disabled) {
+  background: var(--ink-hover);
+  color: #ffffff;
+}
+
+.auth-page input:focus-visible,
+.auth-page .button:focus-visible,
+.auth-page a:focus-visible,
+.auth-page pre:focus-visible,
+.nav-account .button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.auth-page .auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 24px 0 0;
+  font-size: 15px;
+}
+
+.auth-page .auth-links a {
+  color: var(--ink);
+}
+
+.auth-page .status-message {
+  margin: 24px 0 0;
+  border-radius: var(--radius);
+}
+
+.auth-page .auth-form .status-message {
+  margin: 0;
+}
+
+.auth-command {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.auth-command p {
+  margin: 0;
+}
+
+.auth-command pre {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--row-hover);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Log out in the navigation bar */
+.nav-bar .nav-links {
+  flex: 1;
+  min-width: 0;
+}
+
+.nav-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.nav-email {
+  max-width: 200px;
+  overflow: hidden;
+  color: var(--status-gray-text);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-account .button {
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: var(--ink);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.nav-account .button:hover:not(:disabled) {
+  background: var(--ink-hover);
+  color: #ffffff;
+}
+
+@media (max-width: 1023px) {
+  .nav-bar .nav-links {
+    flex: 0 0 100%;
+  }
+
+  .nav-account {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    width: 100%;
+    margin: 8px 0 0;
+    padding: 12px;
+    border-top: 1px solid var(--nav-border);
+  }
+
+  .nav-email {
+    max-width: 100%;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1399px) {
+  .nav-email {
+    display: none;
+  }
 }
