@@ -98,6 +98,7 @@ function formFromEvent(event: CalendarEvent): CalendarEventInput {
 
 export default function Calendar({ active = true }: Props) {
   const calendarRef = useRef<CalendarRef | null>(null);
+  const titleField = useRef<HTMLInputElement>(null);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [failed, setFailed] = useState<FailedReminder[]>([]);
   const [profileEmail, setProfileEmail] = useState("");
@@ -144,6 +145,20 @@ export default function Calendar({ active = true }: Props) {
   useEffect(() => {
     calendarRef.current?.getApi().changeView(VIEW_MAP[view]);
   }, [view]);
+
+  useEffect(() => {
+    if (!formOpen) {
+      return;
+    }
+    titleField.current?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setFormOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [formOpen]);
 
   const holidays = useMemo(() => federalHolidaysAround(visibleYear), [visibleYear]);
   const holidayDates = useMemo(() => new Set(holidays.map((holiday) => holiday.date)), [holidays]);
@@ -346,8 +361,32 @@ export default function Calendar({ active = true }: Props) {
       ) : null}
 
       {formOpen ? (
+        <>
+          <button
+            type="button"
+            className="calendar-panel-backdrop"
+            aria-label="Close panel"
+            onClick={() => setFormOpen(false)}
+          />
+          <aside
+            className="calendar-side-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="calendar-panel-title"
+          >
+            <div className="calendar-side-panel-header">
+              <h3 id="calendar-panel-title">{editingId ? "Edit event" : "New event"}</h3>
+              <button
+                type="button"
+                className="calendar-panel-close"
+                aria-label="Close"
+                onClick={() => setFormOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            {error ? <StatusMessage kind="error" className="error" message={error} /> : null}
         <form id="event-form" className="calendar-form" onSubmit={handleSubmit}>
-          <h3>{editingId ? "Edit event" : "New event"}</h3>
           <Field id="event-type" label="Type">
             <select
               id="event-type"
@@ -365,6 +404,7 @@ export default function Calendar({ active = true }: Props) {
           <Field id="event-title" label="Title">
             <input
               id="event-title"
+              ref={titleField}
               value={form.title}
               onChange={(change) => updateField("title", change.target.value)}
             />
@@ -477,11 +517,13 @@ export default function Calendar({ active = true }: Props) {
             ) : null}
           </div>
         </form>
+          </aside>
+        </>
       ) : null}
 
       {saving ? <StatusMessage kind="loading" message="Saving event..." /> : null}
       {notice ? <StatusMessage kind="notice" message={notice} /> : null}
-      {error ? <StatusMessage kind="error" className="error" message={error} /> : null}
+      {error && !formOpen ? <StatusMessage kind="error" className="error" message={error} /> : null}
     </div>
   );
 }

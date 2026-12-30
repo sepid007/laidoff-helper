@@ -28,6 +28,7 @@ import PageHeader from "./shared/PageHeader";
 import StatusLabel from "./shared/StatusLabel";
 import StatusMessage from "./shared/StatusMessage";
 import Table from "./shared/Table";
+import Tabs from "./shared/Tabs";
 
 const FREQUENCIES = [
   ["weekly", "Weekly"],
@@ -45,6 +46,17 @@ const QUESTIONS = [
   ["transportation", "Transportation"],
   ["other", "Other spending"],
 ] as const;
+
+const TABS = [
+  ["runway", "Runway"],
+  ["income", "Income"],
+  ["bills", "Bills"],
+  ["spending", "Spending"],
+  ["suggestions", "Suggestions"],
+  ["hardship", "Hardship"],
+] as const;
+
+type Tab = (typeof TABS)[number][0];
 
 function currentMonday(): string {
   const now = new Date();
@@ -65,6 +77,39 @@ function money(value: number | null | undefined): string {
 
 function frequencyLabel(value: string): string {
   return FREQUENCIES.find(([frequency]) => frequency === value)?.[1] ?? value.replace(/_/g, " ");
+}
+
+function todayValue() {
+  return new Date().toLocaleDateString("en-CA");
+}
+
+function addDays(start: string, days: number) {
+  const date = new Date(`${start}T00:00:00`);
+  date.setDate(date.getDate() + days);
+  return date.toLocaleDateString("en-CA");
+}
+
+function fullDate(value: string) {
+  return new Date(`${value}T00:00:00`).toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function shortDate(value: string) {
+  const today = todayValue();
+  if (value === today) {
+    return "Today";
+  }
+  if (value === addDays(today, 1)) {
+    return "Tomorrow";
+  }
+  return new Date(`${value}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function DateText({ value }: { value: string }) {
+  return <span title={fullDate(value)}>{shortDate(value)}</span>;
 }
 
 type Props = {
@@ -94,6 +139,7 @@ export default function Money({ active }: Props) {
   const [uiAmount, setUiAmount] = useState("");
   const [uiStart, setUiStart] = useState("");
   const [uiEnd, setUiEnd] = useState("");
+  const [tab, setTab] = useState<Tab>("runway");
   const monday = currentMonday();
 
   async function refresh() {
@@ -176,17 +222,25 @@ export default function Money({ active }: Props) {
     return null;
   }
 
+  const counts = {
+    income: (snapshot?.severance.length ?? 0) + (snapshot?.income.length ?? 0) + (snapshot?.unemployment ? 1 : 0),
+    bills: snapshot?.bills.length ?? 0,
+    spending: snapshot?.spendings.length ?? 0,
+  };
+
   return (
     <div className="money-section">
       <PageHeader
         title="Money"
         description="Estimate how long savings and income can cover must-pay bills."
       />
-      <div className="money-block">
-        {loading ? <StatusMessage kind="loading" message="Loading Money..." /> : null}
-        {error ? <StatusMessage kind="error" className="error" message={error} /> : null}
-        {notice ? <StatusMessage kind="notice" message={notice} /> : null}
+      {loading ? <StatusMessage kind="loading" message="Loading Money..." /> : null}
+      {error ? <StatusMessage kind="error" className="error" message={error} /> : null}
+      {notice ? <StatusMessage kind="notice" message={notice} /> : null}
 
+      <Tabs tabs={TABS} value={tab} onChange={setTab} label="Money tabs" counts={counts} />
+
+      <div className="money-block" hidden={tab !== "runway"}>
         <form className="money-form" onSubmit={(event) => void handleSettings(event)}>
           <Field id="money-savings" label="Current savings">
             <input id="money-savings" inputMode="decimal" value={savings} onChange={(event) => setSavings(event.target.value)} />
@@ -197,6 +251,86 @@ export default function Money({ active }: Props) {
           <Button type="submit">Save runway details</Button>
         </form>
 
+        <h3>Runway</h3>
+        {snapshot?.settings.week_count === null || snapshot?.settings.savings === null ? (
+          <StatusMessage kind="empty" message="Save savings and how many weeks to calculate first." />
+        ) : null}
+        {runway ? (
+          <div className="money-results">
+            <p>{runway.disclaimer}</p>
+            {whatIfActive ? <p>What-if result. Saved bills are unchanged.</p> : null}
+            <div className="money-result-grid">
+              {[runway.with_unemployment, runway.without_unemployment].map((result) => (
+                <div key={result.includes_unemployment ? "with" : "without"} className="money-result">
+                  <h3>{result.includes_unemployment ? "With unemployment" : "Without unemployment"}</h3>
+                  <p>Weeks covered: {result.weeks_covered}</p>
+                  <p>
+                    {result.runs_out_on
+                      ? `Money runs out on ${result.runs_out_on}.`
+                      : result.message}
+                  </p>
+                  {result.short_weeks.length > 0 ? (
+                    <ul>
+                      {result.short_weeks.map((week) => (
+                        <li key={week.starts_on}>
+                          Short week: {week.starts_on} to {week.ends_on}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>No short weeks.</p>
+                  )}
+                </div>
+              ))}
+            </div>
+            <Button
+              type="button"
+              onClick={() => {
+                void explainRunway()
+                  .then((body) => setExplanation(body.explanation))
+                  .catch((err) => setError(err instanceof Error ? err.message : "Could not explain the runway"));
+              }}
+            >
+              Explain these results
+            </Button>
+            {explanation ? <p>{explanation}</p> : null}
+          </div>
+        ) : null}
+
+        <h3>What-if</h3>
+        <form className="money-form" onSubmit={(event) => void applyWhatIf(event)}>
+          <Field id="what-if-bill" label="Bill">
+            <select id="what-if-bill" value={whatIfBill} onChange={(event) => setWhatIfBill(event.target.value)}>
+              <option value="">Choose a bill</option>
+              {snapshot?.bills.map((bill) => (
+                <option key={bill.id} value={bill.id}>
+                  {bill.lender}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field id="what-if-action" label="What-if">
+            <select id="what-if-action" value={whatIfAction} onChange={(event) => setWhatIfAction(event.target.value)}>
+              <option value="change">Change amount</option>
+              <option value="pause">Pause</option>
+              <option value="remove">Remove</option>
+            </select>
+          </Field>
+          {whatIfAction === "change" ? (
+            <Field id="what-if-amount" label="What-if amount">
+              <input id="what-if-amount" value={whatIfAmount} onChange={(event) => setWhatIfAmount(event.target.value)} />
+            </Field>
+          ) : null}
+          <div className="money-actions">
+            <Button type="submit">See what-if runway</Button>
+            <Button type="button" variant="secondary" onClick={() => void clearWhatIf()}>
+              Clear what-if
+            </Button>
+          </div>
+        </form>
+      </div>
+
+      <div className="money-block" hidden={tab !== "income"}>
         <form
           className="money-form"
           onSubmit={(event) => {
@@ -219,24 +353,26 @@ export default function Money({ active }: Props) {
           </Field>
           <Button type="submit">Save severance</Button>
         </form>
-          {snapshot?.severance.length ? (
-            <Table className="money-table" wrapClassName="money-table-wrap">
-              <thead>
-                <tr>
-                  <th scope="col">Amount</th>
-                  <th scope="col">Pay date</th>
+        {snapshot?.severance.length ? (
+          <Table className="money-table" wrapClassName="money-table-wrap">
+            <thead>
+              <tr>
+                <th scope="col">Amount</th>
+                <th scope="col">Pay date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {snapshot.severance.map((item) => (
+                <tr key={item.id}>
+                  <td data-label="Amount">${money(item.amount)}</td>
+                  <td data-label="Pay date">
+                    <DateText value={item.pay_date} />
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {snapshot.severance.map((item) => (
-                  <tr key={item.id}>
-                    <td data-label="Amount">${money(item.amount)}</td>
-                    <td data-label="Pay date">{item.pay_date}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          ) : null}
+              ))}
+            </tbody>
+          </Table>
+        ) : null}
 
         <form
           className="money-form"
@@ -283,25 +419,29 @@ export default function Money({ active }: Props) {
           </Field>
           <Button type="submit">Save other income</Button>
         </form>
-          {snapshot?.income.length ? (
-            <Table className="money-table" wrapClassName="money-table-wrap">
-              <thead>
-                <tr>
-                  <th scope="col">Amount</th>
-                  <th scope="col">Arrival date</th>
+        {snapshot?.income.length ? (
+          <Table className="money-table" wrapClassName="money-table-wrap">
+            <thead>
+              <tr>
+                <th scope="col">Amount</th>
+                <th scope="col">Arrival date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {snapshot.income.map((item) => (
+                <tr key={item.id}>
+                  <td data-label="Amount">${money(item.amount)}</td>
+                  <td data-label="Arrival date">
+                    <DateText value={item.arrives_on} />
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {snapshot.income.map((item) => (
-                  <tr key={item.id}>
-                    <td data-label="Amount">${money(item.amount)}</td>
-                    <td data-label="Arrival date">{item.arrives_on}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          ) : null}
+              ))}
+            </tbody>
+          </Table>
+        ) : null}
+      </div>
 
+      <div className="money-block" hidden={tab !== "bills"}>
         <form
           className="money-form"
           onSubmit={(event) => {
@@ -346,176 +486,100 @@ export default function Money({ active }: Props) {
           </Field>
           <Button type="submit">Save bill</Button>
         </form>
-          {snapshot?.bills.length ? (
-            <Table className="money-table" wrapClassName="money-table-wrap">
-              <thead>
-                <tr>
-                  <th scope="col">Lender</th>
-                  <th scope="col">Amount</th>
-                  <th scope="col">Due date</th>
-                  <th scope="col">How often</th>
-                  <th scope="col">Priority</th>
+        {snapshot?.bills.length ? (
+          <Table className="money-table" wrapClassName="money-table-wrap">
+            <thead>
+              <tr>
+                <th scope="col">Lender</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Due date</th>
+                <th scope="col">How often</th>
+                <th scope="col">Priority</th>
+              </tr>
+            </thead>
+            <tbody>
+              {snapshot.bills.map((bill) => (
+                <tr key={bill.id}>
+                  <td data-label="Lender">{bill.lender}</td>
+                  <td data-label="Amount">${money(bill.amount)}</td>
+                  <td data-label="Due date">
+                    <DateText value={bill.due_date} />
+                  </td>
+                  <td data-label="How often">{frequencyLabel(bill.frequency)}</td>
+                  <td data-label="Priority">
+                    <StatusLabel status={bill.priority === "can_wait" ? "Can wait" : "Must pay"} />
+                    {bill.priority === "can_wait" ? <span className="money-note">Left out of the runway</span> : null}
+                    <span className="visually-hidden">
+                      {bill.priority === "can_wait" ? "can wait, left out of the runway" : "must pay"}
+                    </span>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {snapshot.bills.map((bill) => (
-                  <tr key={bill.id}>
-                    <td data-label="Lender">{bill.lender}</td>
-                    <td data-label="Amount">${money(bill.amount)}</td>
-                    <td data-label="Due date">{bill.due_date}</td>
-                    <td data-label="How often">{frequencyLabel(bill.frequency)}</td>
-                    <td data-label="Priority">
-                      <StatusLabel status={bill.priority === "can_wait" ? "Can wait" : "Must pay"} />
-                      {bill.priority === "can_wait" ? <span className="money-note">Left out of the runway</span> : null}
-                      <span className="visually-hidden">
-                        {bill.priority === "can_wait" ? "can wait, left out of the runway" : "must pay"}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          ) : null}
-      </div>
-
-      <div className="money-block">
-        <h3>Runway</h3>
-        {snapshot?.settings.week_count === null || snapshot?.settings.savings === null ? (
-          <StatusMessage kind="empty" message="Save savings and how many weeks to calculate first." />
-        ) : null}
-        {runway ? (
-          <div className="money-results">
-            <p>{runway.disclaimer}</p>
-            {whatIfActive ? <p>What-if result. Saved bills are unchanged.</p> : null}
-            <div className="money-result-grid">
-              {[runway.with_unemployment, runway.without_unemployment].map((result) => (
-                <div key={result.includes_unemployment ? "with" : "without"} className="money-result">
-                  <h3>{result.includes_unemployment ? "With unemployment" : "Without unemployment"}</h3>
-                  <p>Weeks covered: {result.weeks_covered}</p>
-                  <p>
-                    {result.runs_out_on
-                      ? `Money runs out on ${result.runs_out_on}.`
-                      : result.message}
-                  </p>
-                  {result.short_weeks.length > 0 ? (
-                    <ul>
-                      {result.short_weeks.map((week) => (
-                        <li key={week.starts_on}>
-                          Short week: {week.starts_on} to {week.ends_on}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p>No short weeks.</p>
-                  )}
-                </div>
               ))}
-            </div>
-            <Button
-              type="button"
-              onClick={() => {
-                void explainRunway()
-                  .then((body) => setExplanation(body.explanation))
-                  .catch((err) => setError(err instanceof Error ? err.message : "Could not explain the runway"));
-              }}
-            >
-              Explain these results
-            </Button>
-            {explanation ? <p>{explanation}</p> : null}
-          </div>
-        ) : null}
+            </tbody>
+          </Table>
+        ) : (
+          <p className="money-empty-copy">No bills saved yet.</p>
+        )}
       </div>
 
-      <div className="money-block">
-        <h3>What-if</h3>
-        <form className="money-form" onSubmit={(event) => void applyWhatIf(event)}>
-          <Field id="what-if-bill" label="Bill">
-            <select id="what-if-bill" value={whatIfBill} onChange={(event) => setWhatIfBill(event.target.value)}>
-              <option value="">Choose a bill</option>
-              {snapshot?.bills.map((bill) => (
-                <option key={bill.id} value={bill.id}>
-                  {bill.lender}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field id="what-if-action" label="What-if">
-            <select id="what-if-action" value={whatIfAction} onChange={(event) => setWhatIfAction(event.target.value)}>
-              <option value="change">Change amount</option>
-              <option value="pause">Pause</option>
-              <option value="remove">Remove</option>
-            </select>
-          </Field>
-          {whatIfAction === "change" ? (
-            <Field id="what-if-amount" label="What-if amount">
-              <input id="what-if-amount" value={whatIfAmount} onChange={(event) => setWhatIfAmount(event.target.value)} />
-            </Field>
-          ) : null}
-          <div className="money-actions">
-            <Button type="submit">See what-if runway</Button>
-            <Button type="button" variant="secondary" onClick={() => void clearWhatIf()}>
-              Clear what-if
-            </Button>
-          </div>
-        </form>
-      </div>
-
-      <div className="money-block">
+      <div className="money-block" hidden={tab !== "spending"}>
         <h3>Spending</h3>
         <p>Where does the money go? Skip a question to leave it blank.</p>
-        {QUESTIONS.map(([category, label]) => (
-          <form
-            className="money-form"
-            key={category}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              const name = (form.elements.namedItem(`${category}-name`) as HTMLInputElement).value.trim();
-              if (!name) {
-                return;
-              }
-              void run(async () => {
-                await addSpending({
-                  category,
-                  name,
-                  amount: Number((form.elements.namedItem(`${category}-amount`) as HTMLInputElement).value),
-                  frequency: (form.elements.namedItem(`${category}-frequency`) as HTMLSelectElement).value,
-                  paid_on: (form.elements.namedItem(`${category}-paid`) as HTMLInputElement).value,
-                  can_cut: (form.elements.namedItem(`${category}-cut`) as HTMLInputElement).checked,
-                  counts_in_runway: (form.elements.namedItem(`${category}-count`) as HTMLInputElement).checked,
+        <div className="money-questions">
+          {QUESTIONS.map(([category, label]) => (
+            <form
+              className="money-form"
+              key={category}
+              onSubmit={(event) => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                const name = (form.elements.namedItem(`${category}-name`) as HTMLInputElement).value.trim();
+                if (!name) {
+                  return;
+                }
+                void run(async () => {
+                  await addSpending({
+                    category,
+                    name,
+                    amount: Number((form.elements.namedItem(`${category}-amount`) as HTMLInputElement).value),
+                    frequency: (form.elements.namedItem(`${category}-frequency`) as HTMLSelectElement).value,
+                    paid_on: (form.elements.namedItem(`${category}-paid`) as HTMLInputElement).value,
+                    can_cut: (form.elements.namedItem(`${category}-cut`) as HTMLInputElement).checked,
+                    counts_in_runway: (form.elements.namedItem(`${category}-count`) as HTMLInputElement).checked,
+                  });
+                  form.reset();
                 });
-                form.reset();
-              });
-            }}
-          >
-            <h3>{label}</h3>
-            <Field id={`${category}-name`} label="Name">
-              <input id={`${category}-name`} name={`${category}-name`} />
-            </Field>
-            <Field id={`${category}-amount`} label="Amount">
-              <input id={`${category}-amount`} name={`${category}-amount`} inputMode="decimal" />
-            </Field>
-            <Field id={`${category}-frequency`} label="How often">
-              <select id={`${category}-frequency`} name={`${category}-frequency`} defaultValue="monthly">
-                {FREQUENCIES.map(([value, option]) => (
-                  <option key={value} value={value}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field id={`${category}-paid`} label="When it is paid">
-              <input id={`${category}-paid`} name={`${category}-paid`} type="date" defaultValue={monday} />
-            </Field>
-            <label className="money-check">
-              <input type="checkbox" name={`${category}-cut`} /> Can be cut
-            </label>
-            <label className="money-check">
-              <input type="checkbox" name={`${category}-count`} /> Count in the runway
-            </label>
-            <Button type="submit">Save {label.toLowerCase()}</Button>
-          </form>
-        ))}
+              }}
+            >
+              <h3>{label}</h3>
+              <Field id={`${category}-name`} label="Name">
+                <input id={`${category}-name`} name={`${category}-name`} />
+              </Field>
+              <Field id={`${category}-amount`} label="Amount">
+                <input id={`${category}-amount`} name={`${category}-amount`} inputMode="decimal" />
+              </Field>
+              <Field id={`${category}-frequency`} label="How often">
+                <select id={`${category}-frequency`} name={`${category}-frequency`} defaultValue="monthly">
+                  {FREQUENCIES.map(([value, option]) => (
+                    <option key={value} value={value}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field id={`${category}-paid`} label="When it is paid">
+                <input id={`${category}-paid`} name={`${category}-paid`} type="date" defaultValue={monday} />
+              </Field>
+              <label className="money-check">
+                <input type="checkbox" name={`${category}-cut`} /> Can be cut
+              </label>
+              <label className="money-check">
+                <input type="checkbox" name={`${category}-count`} /> Count in the runway
+              </label>
+              <Button type="submit">Save {label.toLowerCase()}</Button>
+            </form>
+          ))}
+        </div>
         <h3>Saved spending</h3>
         {snapshot?.spendings.length ? (
           <Table className="money-table" wrapClassName="money-table-wrap">
@@ -533,7 +597,7 @@ export default function Money({ active }: Props) {
                 <tr key={item.id}>
                   <td data-label="Name">{item.name}</td>
                   <td data-label="Amount">${money(item.amount)}</td>
-                  <td data-label="How often">{item.frequency.replace(/_/g, " ")}</td>
+                  <td data-label="How often">{frequencyLabel(item.frequency)}</td>
                   <td data-label="Runway">
                     <StatusLabel status={item.counts_in_runway ? "Counted" : "Left out"} />
                     <span className="visually-hidden">
@@ -602,7 +666,7 @@ export default function Money({ active }: Props) {
         ) : null}
       </div>
 
-      <div className="money-block">
+      <div className="money-block" hidden={tab !== "suggestions"}>
         <h3>Amount suggestions</h3>
         <form
           className="money-form"
@@ -778,7 +842,7 @@ export default function Money({ active }: Props) {
         </ul>
       </div>
 
-      <div className="money-block">
+      <div className="money-block" hidden={tab !== "hardship"}>
         <h3>Hardship request</h3>
         <form
           className="money-form"

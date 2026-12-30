@@ -204,6 +204,15 @@ async function renderMoney(handler?: (url: string, init?: RequestInit) => Respon
   return container;
 }
 
+async function openMoneyTab(container: HTMLElement, label: string) {
+  const tab = Array.from(container.querySelectorAll('[role="tab"]')).find((button) =>
+    button.textContent?.startsWith(label),
+  );
+  await act(async () => {
+    (tab as HTMLButtonElement | undefined)?.click();
+  });
+}
+
 describe("money", () => {
   it("shows only Money and the saved runway", async () => {
     const container = await renderMoney();
@@ -212,12 +221,14 @@ describe("money", () => {
       return element !== null && element.closest("[hidden]") === null;
     });
     expect(visible).toEqual(["#money"]);
-    expect(container.textContent).toContain("City Rent");
-    expect(container.textContent).toContain("can wait, left out of the runway");
     expect(container.textContent).toContain("With unemployment");
     expect(container.textContent).toContain("Without unemployment");
     expect(container.textContent).toContain("Estimate only, not financial advice.");
     expect((container.querySelector("#money-savings") as HTMLInputElement).value).toBe("1000");
+    await openMoneyTab(container, "Bills");
+    const bills = container.querySelector(".money-block:not([hidden])") as HTMLElement;
+    expect(bills.textContent).toContain("City Rent");
+    expect(bills.textContent).toContain("can wait, left out of the runway");
   });
 
   it("shows a what-if runway and can clear it", async () => {
@@ -242,6 +253,7 @@ describe("money", () => {
 
   it("asks the spending questions and confirms a cut", async () => {
     const container = await renderMoney();
+    await openMoneyTab(container, "Spending");
     for (const label of ["Subscriptions", "Memberships", "Dining out", "Shopping", "Transportation", "Other spending"]) {
       expect(container.textContent).toContain(label);
     }
@@ -259,6 +271,7 @@ describe("money", () => {
 
   it("reviews a suggestion and can reject or confirm it", async () => {
     const container = await renderMoney();
+    await openMoneyTab(container, "Suggestions");
     const suggest = Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Suggest amounts");
     await act(async () => {
       (container.querySelector("#suggestion-source") as HTMLSelectElement).value = "money:doc-1";
@@ -296,6 +309,7 @@ describe("money", () => {
     });
     expect(container.textContent).toContain("Weeks covered: 2. Money runs out on 2027-01-03.");
 
+    await openMoneyTab(container, "Hardship");
     await act(async () => {
       (container.querySelector("#hardship-bill") as HTMLSelectElement).value = "bill-1";
       (container.querySelector("#hardship-reason") as HTMLInputElement).value = "layoff";

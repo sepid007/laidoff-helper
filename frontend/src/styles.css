@@ -73,25 +73,39 @@ a {
   color: var(--primary);
 }
 
+.app-shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.app-shell main {
+  max-width: none;
+  width: 100%;
+  margin: 0;
+}
+
 .nav-bar {
   position: sticky;
   top: 0;
   z-index: 20;
   display: flex;
-  align-items: center;
-  width: 100%;
-  height: 64px;
+  flex-direction: column;
+  align-items: stretch;
+  width: 232px;
+  height: 100vh;
   margin: 0;
-  padding: 0 1.25rem;
+  padding: 1.1rem 0.85rem 1rem;
   background: var(--nav-bg);
   border: 0;
-  border-bottom: 1px solid var(--nav-border);
+  border-right: 1px solid var(--nav-border);
   border-radius: 0;
   box-shadow: none;
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 }
 
 .nav-brand {
+  padding: 0 12px;
   color: var(--nav-text);
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   font-size: 16px;
@@ -101,14 +115,18 @@ a {
 
 .nav-links {
   display: flex;
-  align-items: center;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
   gap: 4px;
-  margin-left: 48px;
+  margin: 1.25rem 0 0;
+  min-height: 0;
 }
 
 .nav-bar a {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  gap: 10px;
   padding: 8px 12px;
   border-radius: 8px;
   color: var(--nav-text);
@@ -117,6 +135,17 @@ a {
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
+}
+
+.nav-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .nav-bar a:hover,
@@ -152,10 +181,22 @@ a {
   color: var(--nav-text);
 }
 
-/* Eight links and Log out need 1024px. Narrower than that, they go in the menu. */
+/* Below 1024px the sidebar becomes a top bar and the links open from Menu. */
 @media (max-width: 1023px) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .nav-bar {
+    flex-direction: row;
     flex-wrap: wrap;
+    align-items: center;
+    width: 100%;
+    height: auto;
+    min-height: 64px;
+    padding: 0 1.25rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--nav-border);
   }
 
   .nav-menu {
@@ -166,7 +207,7 @@ a {
   .nav-links {
     display: none;
     width: 100%;
-    margin-left: 0;
+    margin: 0;
     flex-direction: column;
     align-items: stretch;
     padding: 0 0 8px;
@@ -1016,6 +1057,24 @@ main:has(#jobs:not([hidden])) .page-header {
   font-weight: 600;
 }
 
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  margin-left: 0.35rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--row-hover);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tabs .tab[aria-selected="true"] .tab-count {
+  color: var(--ink);
+}
+
 .jobs-empty {
   display: grid;
   gap: 0.85rem;
@@ -1274,14 +1333,14 @@ main:has(#jobs:not([hidden])) .page-header {
 
 .jobs-prepare-panel {
   position: fixed;
-  top: 64px;
+  top: 0;
   right: 0;
   z-index: 15;
   display: grid;
   align-content: start;
   gap: 1rem;
   width: min(420px, 100%);
-  height: calc(100vh - 64px);
+  height: 100vh;
   padding: 1.25rem;
   overflow: auto;
   background: var(--surface);
@@ -2848,11 +2907,69 @@ main.calendar-page .page-header {
   text-align: right;
 }
 
+.calendar-panel-backdrop,
+.calendar-panel-backdrop:hover:not(:disabled) {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgb(31 32 36 / 0.28);
+}
+
+.calendar-side-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 31;
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  width: min(420px, 100%);
+  height: 100vh;
+  padding: 1.25rem 1.25rem 2rem;
+  overflow: auto;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+}
+
+.calendar-side-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.calendar-side-panel-header h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.calendar-panel-close {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.calendar-panel-close:hover {
+  background: var(--row-hover);
+}
+
 .calendar-section .calendar-form {
-  margin-top: 0.25rem;
-  padding: 1rem 0 0;
-  border-top: 1px solid var(--line);
-  max-width: 40rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-width: none;
 }
 
 .calendar-section .calendar-form h3,
@@ -3052,7 +3169,7 @@ main.money-page .page-header {
 
 .money-section {
   display: grid;
-  gap: 1.5rem;
+  gap: 1.15rem;
   padding: 0.5rem 0 0;
   color: var(--ink);
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
@@ -3065,13 +3182,12 @@ main.money-page .page-header {
 .money-block {
   display: grid;
   gap: 1.15rem;
-  padding: 1.15rem 0 0;
-  border-top: 1px solid var(--line);
+  padding: 0;
+  border-top: 0;
 }
 
-.money-block:first-of-type {
-  padding-top: 0;
-  border-top: 0;
+.money-block[hidden] {
+  display: none;
 }
 
 .money-section h3 {
@@ -3083,8 +3199,31 @@ main.money-page .page-header {
 
 .money-form {
   display: grid;
-  gap: 0.15rem;
-  max-width: 40rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1rem;
+  max-width: 48rem;
+}
+
+.money-questions .money-form,
+.money-suggestions .money-form {
+  max-width: none;
+}
+
+.money-form h3,
+.money-form .button,
+.money-form .money-actions,
+.money-form .money-check,
+.money-form .field:only-of-type {
+  grid-column: 1 / -1;
+}
+
+.money-form .field {
+  min-width: 0;
+}
+
+.money-questions {
+  display: grid;
+  gap: 1.15rem;
 }
 
 .money-section .field label {
@@ -3327,10 +3466,28 @@ main.money-page .page-header {
   .money-result-grid {
     grid-template-columns: 1fr 1fr;
   }
+
+  .money-questions {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .money-questions .money-form {
+    align-content: start;
+    padding: 0.9rem 1rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+}
+
+@media (min-width: 1100px) {
+  .money-questions {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
 }
 
 @media (max-width: 767px) {
   .money-form {
+    grid-template-columns: 1fr;
     max-width: none;
   }
 
@@ -3431,16 +3588,167 @@ main.people-page .page-header {
 .people-toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: center;
   gap: 0.75rem;
 }
 
-.people-toolbar .field {
-  flex: 1 1 16rem;
+.people-search {
+  width: min(320px, 100%);
+}
+
+.people-search input {
+  width: 100%;
 }
 
 .people-toolbar .button {
   margin-top: 0;
+}
+
+.people-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+
+.people-avatar-purple {
+  background: var(--status-purple-bg);
+  color: var(--status-purple-text);
+}
+
+.people-avatar-blue {
+  background: var(--status-blue-bg);
+  color: var(--status-blue-text);
+}
+
+.people-avatar-amber {
+  background: var(--status-amber-bg);
+  color: var(--status-amber-text);
+}
+
+.people-avatar-green {
+  background: var(--status-green-bg);
+  color: var(--status-green-text);
+}
+
+.people-avatar-gray {
+  background: var(--status-gray-bg);
+  color: var(--status-gray-text);
+}
+
+.people-date.is-overdue {
+  color: var(--status-red-text);
+  font-weight: 600;
+}
+
+.people-contact {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.people-contact a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--ink);
+}
+
+.people-contact a:hover {
+  background: var(--row-hover);
+}
+
+.people-contact svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.people-row .row-menu-button {
+  opacity: 0;
+}
+
+.people-row:hover .row-menu-button,
+.people-row:focus-within .row-menu-button,
+.people-row .row-menu.is-open .row-menu-button,
+.people-row .row-menu-button:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .people-row .row-menu-button {
+    opacity: 1;
+  }
+}
+
+.people-panel-backdrop,
+.people-panel-backdrop:hover:not(:disabled) {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgb(31 32 36 / 0.28);
+}
+
+.people-side-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 31;
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  width: min(420px, 100%);
+  height: 100vh;
+  padding: 1.25rem 1.25rem 2rem;
+  overflow: auto;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+}
+
+.people-side-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.people-panel-close {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.people-panel-close:hover {
+  background: var(--row-hover);
+}
+
+.people-side-panel .people-form,
+.people-side-panel .people-detail {
+  max-width: none;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .people-section h3 {
@@ -3463,11 +3771,6 @@ main.people-page .page-header {
 .people-detail {
   max-width: 40rem;
   padding-top: 0.35rem;
-}
-
-.people-detail {
-  padding-top: 1.15rem;
-  border-top: 1px solid var(--line);
 }
 
 .people-section .field label {
@@ -3607,24 +3910,16 @@ main.people-page .page-header {
 }
 
 @media (min-width: 768px) {
+  .people-table-wrap,
+  .people-section .data-table-wrap {
+    overflow: visible;
+  }
+
   .people-table td.people-row-actions {
     display: table-cell;
+    width: 48px;
     white-space: nowrap;
-  }
-
-  .people-section .people-row-actions .button,
-  .people-section .people-row-actions button.button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: auto;
-    margin: 0 0.35rem 0 0;
-    padding: 0.35rem 0.55rem;
-  }
-
-  .people-section .people-row-actions .button:last-child,
-  .people-section .people-row-actions button.button:last-child {
-    margin-right: 0;
+    text-align: right;
   }
 }
 
@@ -3696,21 +3991,6 @@ main.people-page .page-header {
   outline-offset: 2px;
 }
 
-@media (min-width: 1440px) {
-  .people-form {
-    max-width: 52rem;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 1rem;
-  }
-
-  .people-form h3,
-  .people-form .people-actions,
-  .people-form .people-follow-up-choices,
-  .people-form .button[type="submit"] {
-    grid-column: 1 / -1;
-  }
-}
-
 @media (max-width: 767px) {
   .people-form,
   .people-detail {
@@ -3722,9 +4002,7 @@ main.people-page .page-header {
   .people-section .button,
   .people-section button.button,
   .people-actions,
-  .people-actions .button,
-  .people-row-actions,
-  .people-row-actions .button {
+  .people-actions .button {
     width: 100%;
   }
 
@@ -3967,10 +4245,12 @@ body:has(.auth-page) {
 
 .nav-account {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   min-width: 0;
-  margin-left: auto;
+  margin-top: auto;
+  padding-top: 12px;
 }
 
 .nav-email {
@@ -4006,7 +4286,9 @@ body:has(.auth-page) {
   }
 
   .nav-account {
+    flex-direction: row;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
     width: 100%;
     margin: 8px 0 0;
@@ -4017,10 +4299,9 @@ body:has(.auth-page) {
   .nav-email {
     max-width: 100%;
   }
-}
 
-@media (min-width: 1024px) and (max-width: 1399px) {
-  .nav-email {
-    display: none;
+  .jobs-prepare-panel {
+    top: 64px;
+    height: calc(100vh - 64px);
   }
 }

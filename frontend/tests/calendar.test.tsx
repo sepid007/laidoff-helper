@@ -282,6 +282,7 @@ describe("calendar", () => {
     await act(async () => {
       button(container, "New event")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
+    expect(container.querySelector(".calendar-side-panel #event-form")).toBeTruthy();
     const oneHour = Array.from(container.querySelectorAll("label")).find((label) =>
       label.textContent?.includes("1 hour before"),
     );

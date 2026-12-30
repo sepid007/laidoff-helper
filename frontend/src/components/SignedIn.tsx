@@ -77,7 +77,7 @@ export default function SignedIn({ email, error: logOutError, onLogOut }: Signed
 
   if (!ready) {
     return (
-      <>
+      <div className="app-shell">
         <NavBar email={email} onLogOut={onLogOut} />
         <main>
           <header className="page-header">
@@ -85,12 +85,12 @@ export default function SignedIn({ email, error: logOutError, onLogOut }: Signed
           </header>
           <StatusMessage kind="loading" message="Loading..." />
         </main>
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="app-shell">
       <NavBar email={email} onLogOut={onLogOut} />
     <main
       className={
@@ -161,6 +161,6 @@ export default function SignedIn({ email, error: logOutError, onLogOut }: Signed
         </div>
       </div>
     </main>
-    </>
+    </div>
   );
 }

@@ -53,6 +53,22 @@ function button(container: HTMLElement, label: string) {
   return Array.from(container.querySelectorAll("button")).find((item) => item.textContent === label);
 }
 
+function actions(container: HTMLElement, name: string) {
+  return container.querySelector(`button[aria-label="Actions for ${name}"]`) as HTMLButtonElement | null;
+}
+
+async function openActions(container: HTMLElement, name: string) {
+  await act(async () => {
+    actions(container, name)?.click();
+  });
+}
+
+async function openAdd(container: HTMLElement) {
+  await act(async () => {
+    button(container, "Add person")?.click();
+  });
+}
+
 async function renderPeople(handler?: (url: string, init?: RequestInit) => Response | Promise<Response>) {
   mockFetch(async (input, init) => {
     const url = String(input);
@@ -160,6 +176,7 @@ describe("people", () => {
       return jsonResponse({ detail: "not found" }, 404);
     });
 
+    await openAdd(container);
     setValue(container.querySelector("#person-name") as HTMLInputElement, "Jordan Lee");
     setValue(container.querySelector("#person-email") as HTMLInputElement, "jordan@example.com");
     setValue(container.querySelector("#person-phone") as HTMLInputElement, "555-0100");
@@ -170,7 +187,9 @@ describe("people", () => {
     expect(container.textContent).toContain("Jordan Lee");
     expect(container.querySelector('a[href="mailto:jordan@example.com"]')).toBeTruthy();
     expect(container.querySelector('a[href="tel:555-0100"]')).toBeTruthy();
+    expect(actions(container, "Jordan Lee")?.textContent).toBe("⋯");
 
+    await openActions(container, "Jordan Lee");
     await act(async () => {
       button(container, "Edit Jordan Lee")?.click();
     });
@@ -181,6 +200,7 @@ describe("people", () => {
     });
     expect(container.textContent).toContain("Northwind");
 
+    await openAdd(container);
     setValue(container.querySelector("#person-name") as HTMLInputElement, "Sam Ortiz");
     setValue(container.querySelector("#person-email") as HTMLInputElement, "jordan@example.com");
     await act(async () => {
@@ -210,6 +230,7 @@ describe("people", () => {
     });
     const confirm = vi.spyOn(window, "confirm");
     confirm.mockReturnValueOnce(false);
+    await openActions(container, "Jordan Lee");
     await act(async () => {
       button(container, "Delete Jordan Lee")?.click();
       await Promise.resolve();
@@ -219,6 +240,7 @@ describe("people", () => {
     expect(container.textContent).toContain("Jordan Lee");
 
     confirm.mockReturnValueOnce(true);
+    await openActions(container, "Jordan Lee");
     await act(async () => {
       button(container, "Delete Jordan Lee")?.click();
       await Promise.resolve();
@@ -255,9 +277,10 @@ describe("people", () => {
     });
 
     await act(async () => {
-      button(container, "Open Jordan Lee")?.click();
+      (container.querySelector(".people-row") as HTMLTableRowElement).click();
       await Promise.resolve();
     });
+    expect(container.querySelector(".people-side-panel")).toBeTruthy();
     const dateInput = container.querySelector("#contact-date") as HTMLInputElement;
     expect(dateInput.value).toBe(new Date().toLocaleDateString("en-CA"));
     expect((container.querySelector("#contact-follow-up") as HTMLSelectElement).value).toBe("no");
@@ -311,7 +334,7 @@ describe("people", () => {
         last_contacted: "2026-12-20",
         how: "Email",
         result: "Replied",
-        next_follow_up: "2026-12-28",
+        next_follow_up: "2020-01-02",
       },
       {
         id: "person-2",
@@ -362,6 +385,15 @@ describe("people", () => {
     expect(container.textContent).toContain("Next follow-up");
     expect(container.textContent).toContain("Jordan Lee");
     expect(container.textContent).toContain("Northwind");
+    expect(container.querySelector(".people-avatar")?.textContent).toBe("JL");
+    expect(container.querySelector('time[datetime="2026-12-20"]')?.getAttribute("title")).toBe("December 20, 2026");
+    expect(container.querySelector('time[datetime="2020-01-02"]')?.className).toContain("is-overdue");
+    expect(container.querySelector('time[datetime="2020-01-02"]')?.textContent).toBe("Jan 2");
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("2");
+    expect(
+      Array.from(container.querySelectorAll('[role="tab"]')).find((tab) => tab.textContent?.startsWith("Not contacted yet"))
+        ?.textContent,
+    ).toContain("1");
     const rows = Array.from(container.querySelectorAll(".people-row")).map((row) => row.textContent ?? "");
     expect(rows[0]).toContain("Jordan Lee");
     expect(rows[1]).toContain("Sam Ortiz");
@@ -375,7 +407,7 @@ describe("people", () => {
 
     setValue(container.querySelector("#people-search") as HTMLInputElement, "");
     await act(async () => {
-      button(container, "Not contacted yet")?.click();
+      Array.from(container.querySelectorAll("button")).find((item) => item.textContent?.startsWith("Not contacted yet"))?.click();
       await Promise.resolve();
     });
     expect(container.textContent).toContain("Sam Ortiz");
@@ -427,7 +459,7 @@ describe("people", () => {
       return jsonResponse({ detail: "not found" }, 404);
     });
     await act(async () => {
-      button(container, "Open Jordan Lee")?.click();
+      (container.querySelector(".people-row") as HTMLTableRowElement).click();
       await Promise.resolve();
     });
     setValue(container.querySelector("#follow-up-date") as HTMLInputElement, "2026-12-30");
@@ -435,7 +467,7 @@ describe("people", () => {
       button(container, "Move follow-up")?.click();
       await Promise.resolve();
     });
-    expect(container.textContent).toContain("2026-12-30");
+    expect(container.querySelector('.people-detail time[datetime="2026-12-30"]')).toBeTruthy();
     await act(async () => {
       button(container, "Mark follow-up done")?.click();
       await Promise.resolve();
