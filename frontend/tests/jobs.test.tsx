@@ -356,8 +356,16 @@ describe("jobs applications", () => {
     expect(container.textContent).toContain("resume-v2.pdf");
     await click(container.querySelector(".jobs-applications-table tbody tr") as HTMLTableRowElement);
     const panel = container.querySelector(".jobs-detail") as HTMLElement;
+    expect(panel.classList.contains("side-panel-wide")).toBe(true);
     expect(panel.textContent).toContain("Analyst at Northwind");
+    expect(panel.querySelector(".jobs-detail-status .status-label")?.textContent).toBe("Applied");
+    expect(container.querySelector(".jobs-applications-table tbody tr")?.classList.contains("is-selected")).toBe(true);
+    expect(container.querySelector(".jobs-applications-table .people-avatar")?.textContent).toBe("NO");
     expect(panel.querySelector(".jobs-description")?.textContent).toBe("Build reports.\nShare findings.");
+    const panelText = panel.textContent ?? "";
+    expect(panelText.indexOf("Analyst at Northwind")).toBeLessThan(panelText.indexOf("Applied"));
+    expect(panelText.indexOf("Applied")).toBeLessThan(panelText.indexOf("Date applied"));
+    expect(panelText.indexOf("Date applied")).toBeLessThan(panelText.indexOf("Job description"));
     const history = Array.from(panel.querySelectorAll(".jobs-history li")).map((item) => item.textContent);
     expect(history).toEqual(["2026-12-23 · Interview", "2026-12-21 · Applied"]);
     expect(panel.textContent).toContain("Applications on the EDD record cannot be deleted.");

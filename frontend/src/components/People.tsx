@@ -15,6 +15,7 @@ import {
   updateContact,
   updatePerson,
 } from "../api";
+import Avatar from "./shared/Avatar";
 import Button from "./shared/Button";
 import Field from "./shared/Field";
 import PageHeader from "./shared/PageHeader";
@@ -44,8 +45,6 @@ const TABS = [
   ["overdue", "Overdue"],
   ["not_contacted", "Not contacted yet"],
 ] as const;
-
-const AVATAR_TONES = ["purple", "blue", "amber", "green", "gray"] as const;
 
 function todayValue() {
   return new Date().toLocaleDateString("en-CA");
@@ -89,25 +88,6 @@ function DateText({ value, overdue = false }: { value: string | null | undefined
       {shortDate(value)}
     </time>
   );
-}
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) {
-    return "?";
-  }
-  if (parts.length === 1) {
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-function avatarTone(name: string) {
-  let hash = 0;
-  for (const letter of name) {
-    hash = (hash + letter.charCodeAt(0)) % AVATAR_TONES.length;
-  }
-  return AVATAR_TONES[hash];
 }
 
 function emptyCell(value: string | null | undefined) {
@@ -564,9 +544,7 @@ export default function People({ active = true }: Props) {
               >
                 <td data-label="Name">
                   <span className="company-cell">
-                    <span className={`people-avatar people-avatar-${avatarTone(person.name)}`} aria-hidden="true">
-                      {initials(person.name)}
-                    </span>
+                    <Avatar name={person.name} />
                     <span className="company-name">{person.name}</span>
                   </span>
                 </td>

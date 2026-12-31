@@ -22,8 +22,10 @@ import {
 } from "../api";
 import JobsAgent from "./JobsAgent";
 import JobsPrepare from "./JobsPrepare";
+import Avatar from "./shared/Avatar";
 import Button from "./shared/Button";
 import Field from "./shared/Field";
+import SidePanel from "./shared/SidePanel";
 import StatusLabel from "./shared/StatusLabel";
 import StatusMessage from "./shared/StatusMessage";
 import Table from "./shared/Table";
@@ -201,7 +203,7 @@ export default function JobsApplications({
   }, [prepareOpen]);
 
   useEffect(() => {
-    if (!menuId && !prepareOpen) {
+    if (!menuId && !prepareOpen && !selected) {
       return;
     }
     function onKey(event: KeyboardEvent) {
@@ -209,6 +211,8 @@ export default function JobsApplications({
         setMenuId(null);
         if (prepareOpen) {
           onPrepareOpenChange?.(false);
+        } else if (selected) {
+          setSelected(null);
         }
       }
     }
@@ -224,7 +228,7 @@ export default function JobsApplications({
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mousedown", onPointer);
     };
-  }, [menuId, prepareOpen, onPrepareOpenChange]);
+  }, [menuId, prepareOpen, onPrepareOpenChange, selected]);
 
   function showDetail(detail: JobApplicationDetail) {
     setSelected(detail);
@@ -467,7 +471,7 @@ export default function JobsApplications({
       {error ? <StatusMessage kind="error" message={error} /> : null}
       {notice ? <StatusMessage kind="notice" message={notice} /> : null}
 
-      <div className={selected ? "jobs-layout has-detail" : "jobs-layout"}>
+      <div className="jobs-layout">
         <div className="jobs-main">
           {!form && !loading && !error && applications.length === 0 ? (
             <div className="jobs-empty">
@@ -506,6 +510,8 @@ export default function JobsApplications({
                   <tr
                     key={application.id}
                     tabIndex={0}
+                    className={selected?.id === application.id ? "is-selected" : undefined}
+                    aria-selected={selected?.id === application.id}
                     onClick={() => void openApplication(application.id)}
                     onKeyDown={(event) => {
                       if (event.target !== event.currentTarget) {
@@ -519,9 +525,7 @@ export default function JobsApplications({
                   >
                     <td data-label="Company">
                       <span className="company-cell">
-                        <span className="company-mark" aria-hidden="true">
-                          {application.company.trim().charAt(0).toUpperCase() || "?"}
-                        </span>
+                        <Avatar name={application.company} />
                         <span className="company-name">{application.company}</span>
                       </span>
                     </td>
@@ -730,13 +734,17 @@ export default function JobsApplications({
         </div>
 
         {selected ? (
-          <div className="jobs-detail">
-            <h3>
-              {selected.position} at {selected.company}
-            </h3>
+          <SidePanel
+            title={`${selected.position} at ${selected.company}`}
+            titleId="jobs-detail-title"
+            onClose={() => setSelected(null)}
+            className="jobs-detail"
+            wide
+          >
+            <div className="jobs-detail-status">
+              <StatusLabel status={selected.status} />
+            </div>
             <dl className="jobs-facts">
-              <dt>Status</dt>
-              <dd>{selected.status}</dd>
               <dt>Date applied</dt>
               <dd>{selected.applied_on ?? "Not applied yet"}</dd>
               {selected.company_address ? (
@@ -789,18 +797,12 @@ export default function JobsApplications({
               ) : null}
             </dl>
 
-            {agentStatus ? (
-              <JobsPrepare
-                key={selected.id}
-                status={agentStatus}
-                application={selected}
-                onSaved={async () => {
-                  setNotice("Application updated.");
-                  await loadList();
-                  await openApplication(selected.id);
-                }}
-              />
-            ) : null}
+            <h4>Job description</h4>
+            {selected.description ? (
+              <div className="jobs-description">{selected.description}</div>
+            ) : (
+              <p className="hint">No job description saved.</p>
+            )}
 
             {agentStatus ? (
               <JobsAgent
@@ -809,15 +811,20 @@ export default function JobsApplications({
                 resumes={resumes}
                 status={agentStatus}
                 onOpenResumes={onOpenResumes}
+                afterResearch={
+                  <JobsPrepare
+                    key={selected.id}
+                    status={agentStatus}
+                    application={selected}
+                    onSaved={async () => {
+                      setNotice("Application updated.");
+                      await loadList();
+                      await openApplication(selected.id);
+                    }}
+                  />
+                }
               />
             ) : null}
-
-            <h4>Job description</h4>
-            {selected.description ? (
-              <div className="jobs-description">{selected.description}</div>
-            ) : (
-              <p className="hint">No job description saved.</p>
-            )}
 
             <div className="jobs-status-change">
               <h4>Change status</h4>
@@ -938,7 +945,7 @@ export default function JobsApplications({
                 </ul>
               )}
             </div>
-          </div>
+          </SidePanel>
         ) : null}
       </div>
 

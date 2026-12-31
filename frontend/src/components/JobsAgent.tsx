@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import {
   AgentItem,
   AgentQuestion,
@@ -246,9 +246,10 @@ type Props = {
   resumes: ResumeVersion[];
   status: AgentStatus;
   onOpenResumes?: () => void;
+  afterResearch?: ReactNode;
 };
 
-export default function JobsAgent({ application, resumes, status, onOpenResumes }: Props) {
+export default function JobsAgent({ application, resumes, status, onOpenResumes, afterResearch }: Props) {
   const mainResume = resumes.find((version) => version.is_main);
   const [summary, setSummary] = useState<AgentSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1111,8 +1112,6 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
 
   return (
     <div className="agent-panel">
-      <h4>Job agent</h4>
-      <p className="hint">The agent only prepares drafts and research. It never applies, sends, or posts anything.</p>
       {error ? <StatusMessage kind="error" message={error} /> : null}
       {notice ? <StatusMessage kind="notice" message={notice} /> : null}
       {loading ? <StatusMessage kind="loading" message="Loading the job agent..." /> : null}
@@ -1152,12 +1151,115 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
         </div>
       ) : null}
 
+      {summary ? (
+        <div className="agent-section">
+          <h5>Fit score</h5>
+          {!summary.fit?.available ? (
+            <p>Not available</p>
+          ) : (
+            <>
+              {summary.fit.profile_note ? <p className="hint">{summary.fit.profile_note}</p> : null}
+              {(summary.fit.parts ?? []).map((part) => (
+                <article className="agent-card" key={part.id ?? part.kind}>
+                  <p>
+                    <strong>
+                      {part.kind === "fit_skills" ? "Skills" : part.kind === "fit_experience" ? "Experience" : "Career goals"}
+                    </strong>
+                    {part.score != null ? ` · ${part.score}` : ""}
+                  </p>
+                  {part.reason ? <p>{part.reason}</p> : null}
+                  {part.evidence ? <blockquote className="agent-quote">{part.evidence}</blockquote> : null}
+                  {part.unscored_reason ? <p>{part.unscored_reason}</p> : null}
+                  {part.state === "waiting" && part.id ? (
+                    <div className="jobs-actions">
+                      <Button type="button" onClick={() => void handleItem({ id: part.id, kind: part.kind } as AgentItem, "approve")}>
+                        Approve
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => void handleItem({ id: part.id, kind: part.kind } as AgentItem, "discard")}
+                      >
+                        Discard
+                      </Button>
+                    </div>
+                  ) : null}
+                </article>
+              ))}
+              {summary.fit.total_state === "waiting" ? <p>The total is waiting for approval.</p> : null}
+              {summary.fit.total_state === "final" ? (
+                <p>
+                  {summary.fit.label}: {summary.fit.total}
+                </p>
+              ) : null}
+              {summary.fit.total_state === "not_available" ? <p>Total not available.</p> : null}
+            </>
+          )}
+        </div>
+      ) : null}
+
+      {summary?.fit_checks ? (
+        <div className="agent-section">
+          <h5>Fit checks</h5>
+          {(
+            [
+              ["Location", summary.fit_checks.location],
+              ["Remote preference", summary.fit_checks.remote],
+              ["Work authorization", summary.fit_checks.authorization],
+            ] as const
+          ).map(([label, check]) => (
+            <p key={label}>
+              {label}:{" "}
+              {check.result === "conflict"
+                ? "Conflict"
+                : check.result === "no_conflict"
+                  ? "No conflict"
+                  : "Not checked"}
+              {check.result === "conflict" && check.quote ? ` — ${check.quote}` : ""}
+            </p>
+          ))}
+        </div>
+      ) : null}
+
+      {comparisons.length > 0 ? (
+        <div className="agent-section">
+          <h5>Resume comparison</h5>
+          {comparisons.map(comparisonCard)}
+        </div>
+      ) : null}
+
+      {showResearchSections ? (
+        <div className="agent-section">
+          <h5>Company research</h5>
+          <div className="agent-grid">{RESEARCH_TOPICS.map(topicCard)}</div>
+        </div>
+      ) : null}
+
+      {showResearchSections ? (
+        <div className="agent-section">
+          <h5>Interview reports</h5>
+          <div className="agent-grid">{reportsCard(currentReports)}</div>
+        </div>
+      ) : null}
+
+      {showResearchSections ? (
+        <div className="agent-section">
+          <h5>Recruiter</h5>
+          {recruiterCard(currentRecruiters)}
+        </div>
+      ) : null}
+
+      {afterResearch}
+
       {summary && summary.suggestions.length > 0 ? (
         <div className="agent-section">
           <h5>Suggestions</h5>
           {summary.suggestions.map(suggestionCard)}
         </div>
       ) : null}
+
+      <h4>Job agent</h4>
+      <p className="hint">The agent only prepares drafts and research. It never applies, sends, or posts anything.</p>
 
       {status.writing && summary ? (
         <div className="agent-controls">
@@ -1362,76 +1464,6 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
 
       {summary ? (
         <div className="agent-section">
-          <h5>Fit score</h5>
-          {!summary.fit?.available ? (
-            <p>Not available</p>
-          ) : (
-            <>
-              {summary.fit.profile_note ? <p className="hint">{summary.fit.profile_note}</p> : null}
-              {(summary.fit.parts ?? []).map((part) => (
-                <article className="agent-card" key={part.id ?? part.kind}>
-                  <p>
-                    <strong>
-                      {part.kind === "fit_skills" ? "Skills" : part.kind === "fit_experience" ? "Experience" : "Career goals"}
-                    </strong>
-                    {part.score != null ? ` · ${part.score}` : ""}
-                  </p>
-                  {part.reason ? <p>{part.reason}</p> : null}
-                  {part.evidence ? <blockquote className="agent-quote">{part.evidence}</blockquote> : null}
-                  {part.unscored_reason ? <p>{part.unscored_reason}</p> : null}
-                  {part.state === "waiting" && part.id ? (
-                    <div className="jobs-actions">
-                      <Button type="button" onClick={() => void handleItem({ id: part.id, kind: part.kind } as AgentItem, "approve")}>
-                        Approve
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => void handleItem({ id: part.id, kind: part.kind } as AgentItem, "discard")}
-                      >
-                        Discard
-                      </Button>
-                    </div>
-                  ) : null}
-                </article>
-              ))}
-              {summary.fit.total_state === "waiting" ? <p>The total is waiting for approval.</p> : null}
-              {summary.fit.total_state === "final" ? (
-                <p>
-                  {summary.fit.label}: {summary.fit.total}
-                </p>
-              ) : null}
-              {summary.fit.total_state === "not_available" ? <p>Total not available.</p> : null}
-            </>
-          )}
-        </div>
-      ) : null}
-
-      {summary?.fit_checks ? (
-        <div className="agent-section">
-          <h5>Fit checks</h5>
-          {(
-            [
-              ["Location", summary.fit_checks.location],
-              ["Remote preference", summary.fit_checks.remote],
-              ["Work authorization", summary.fit_checks.authorization],
-            ] as const
-          ).map(([label, check]) => (
-            <p key={label}>
-              {label}:{" "}
-              {check.result === "conflict"
-                ? "Conflict"
-                : check.result === "no_conflict"
-                  ? "No conflict"
-                  : "Not checked"}
-              {check.result === "conflict" && check.quote ? ` — ${check.quote}` : ""}
-            </p>
-          ))}
-        </div>
-      ) : null}
-
-      {summary ? (
-        <div className="agent-section">
           <h5>Saved copy</h5>
           {!summary.applied_copy?.available ? (
             <p>Not available</p>
@@ -1461,38 +1493,10 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
         </div>
       ) : null}
 
-      {comparisons.length > 0 ? (
-        <div className="agent-section">
-          <h5>Resume comparison</h5>
-          {comparisons.map(comparisonCard)}
-        </div>
-      ) : null}
-
       {letters.length > 0 ? (
         <div className="agent-section">
           <h5>Cover letter</h5>
           {letters.map(coverLetterCard)}
-        </div>
-      ) : null}
-
-      {showResearchSections ? (
-        <div className="agent-section">
-          <h5>Company research</h5>
-          <div className="agent-grid">{RESEARCH_TOPICS.map(topicCard)}</div>
-        </div>
-      ) : null}
-
-      {showResearchSections ? (
-        <div className="agent-section">
-          <h5>Interview reports</h5>
-          <div className="agent-grid">{reportsCard(currentReports)}</div>
-        </div>
-      ) : null}
-
-      {showResearchSections ? (
-        <div className="agent-section">
-          <h5>Recruiter</h5>
-          {recruiterCard(currentRecruiters)}
         </div>
       ) : null}
 

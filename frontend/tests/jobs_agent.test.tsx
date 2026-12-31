@@ -710,15 +710,18 @@ describe("agent sections", () => {
       agent: summary({ runs: [run()], items: allItems, waiting_count: 9 }),
     });
     const box = panel(container);
+    const detail = container.querySelector(".jobs-detail")?.textContent ?? "";
+    expect(detail.indexOf("Fit score")).toBeLessThan(detail.indexOf("Company research"));
+    expect(detail.indexOf("Recruiter")).toBeLessThan(detail.indexOf("Job link or job description"));
     expect(texts(box, "h5")).toEqual([
       "Fit score",
-      "Saved copy",
-      "Referral requests",
       "Resume comparison",
-      "Cover letter",
       "Company research",
       "Interview reports",
       "Recruiter",
+      "Saved copy",
+      "Referral requests",
+      "Cover letter",
       "Practice questions",
     ]);
     expect(box.textContent).toContain("To: Jordan Lee");
@@ -1281,7 +1284,7 @@ describe("research agent panel", () => {
         ],
       }),
     });
-    expect(texts(panel(container), "h5")[0]).toBe("People you know");
+    expect(texts(panel(container), "h5")).toContain("People you know");
     expect(panel(container).textContent).toContain("Casey Nguyen");
     expect(panel(container).textContent).toContain("Former coworker");
     expect(button(panel(container), "Approve")).toBeTruthy();
