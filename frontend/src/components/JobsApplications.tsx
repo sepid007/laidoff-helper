@@ -469,7 +469,7 @@ export default function JobsApplications({
 
       <div className={selected ? "jobs-layout has-detail" : "jobs-layout"}>
         <div className="jobs-main">
-          {!loading && !error && applications.length === 0 ? (
+          {!form && !loading && !error && applications.length === 0 ? (
             <div className="jobs-empty">
               <p>No applications yet</p>
               <div className="jobs-actions">
@@ -719,7 +719,7 @@ export default function JobsApplications({
                   <textarea id="job-notes" value={form.notes} onChange={(event) => update("notes", event.target.value)} />
                 </Field>
               </div>
-              <div className="jobs-actions jobs-wide">
+              <div className="jobs-actions jobs-wide jobs-form-actions">
                 <Button type="submit">{prepared ? "Confirm and save" : "Save application"}</Button>
                 <Button type="button" variant="secondary" onClick={closeForm}>
                   {prepared ? "Discard" : "Cancel"}
@@ -789,13 +789,6 @@ export default function JobsApplications({
               ) : null}
             </dl>
 
-            <h4>Job description</h4>
-            {selected.description ? (
-              <div className="jobs-description">{selected.description}</div>
-            ) : (
-              <p className="hint">No job description saved.</p>
-            )}
-
             {agentStatus ? (
               <JobsPrepare
                 key={selected.id}
@@ -808,6 +801,23 @@ export default function JobsApplications({
                 }}
               />
             ) : null}
+
+            {agentStatus ? (
+              <JobsAgent
+                key={`${selected.id}-${selected.history.length}`}
+                application={selected}
+                resumes={resumes}
+                status={agentStatus}
+                onOpenResumes={onOpenResumes}
+              />
+            ) : null}
+
+            <h4>Job description</h4>
+            {selected.description ? (
+              <div className="jobs-description">{selected.description}</div>
+            ) : (
+              <p className="hint">No job description saved.</p>
+            )}
 
             <div className="jobs-status-change">
               <h4>Change status</h4>
@@ -928,19 +938,18 @@ export default function JobsApplications({
                 </ul>
               )}
             </div>
-
-            {agentStatus ? (
-              <JobsAgent
-                key={`${selected.id}-${selected.history.length}`}
-                application={selected}
-                resumes={resumes}
-                status={agentStatus}
-                onOpenResumes={onOpenResumes}
-              />
-            ) : null}
           </div>
         ) : null}
       </div>
+
+      {agentStatus && prepareOpen ? (
+        <button
+          type="button"
+          className="jobs-prepare-backdrop"
+          aria-label="Close prepare panel"
+          onClick={() => onPrepareOpenChange?.(false)}
+        />
+      ) : null}
 
       {agentStatus ? (
         <aside

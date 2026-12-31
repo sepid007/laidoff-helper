@@ -5,6 +5,16 @@ from datetime import date, datetime, timezone
 from backend.app import db
 
 REUSE_TOPICS = ("what_it_does", "recent_news", "size", "layoffs", "people_known")
+RESEARCH_SECTIONS = (
+    "what_it_does",
+    "recent_news",
+    "size",
+    "layoffs",
+    "interview_reports",
+    "recruiter",
+    "people_known",
+)
+COMPANY_TOPICS = ("what_it_does", "recent_news", "size", "layoffs")
 SORT_ORDER = {"research": 120, "people_known": 90}
 REUSE_DAYS = 90
 TOPIC_LABELS = {
@@ -12,6 +22,8 @@ TOPIC_LABELS = {
     "recent_news": "Recent news",
     "size": "Size",
     "layoffs": "Layoffs",
+    "interview_reports": "Interview reports",
+    "recruiter": "Recruiter",
     "people_known": "People you know",
 }
 
@@ -23,6 +35,39 @@ def item_topic(item: dict) -> str | None:
         topic = (item.get("payload") or {}).get("topic")
         return topic if isinstance(topic, str) else None
     return None
+
+
+def research_section(item: dict) -> str | None:
+    kind = item.get("kind")
+    if kind == "research":
+        topic = (item.get("payload") or {}).get("topic")
+        return topic if topic in COMPANY_TOPICS else None
+    if kind in {"interview_reports", "recruiter", "people_known"}:
+        return kind
+    return None
+
+
+def closed_research_sections(application_id: str) -> dict[str, str]:
+    """Return this job's approved or discarded research sections, including Nothing found."""
+    closed: dict[str, str] = {}
+    for item in db.list_agent_items(application_id, include_discarded=True):
+        section = research_section(item)
+        if section not in RESEARCH_SECTIONS:
+            continue
+        if (item.get("payload") or {}).get("state") in {"failed", "searching"}:
+            continue
+        state = item.get("state")
+        if state not in {"approved", "discarded"}:
+            continue
+        current = closed.get(section)
+        if current == "approved":
+            continue
+        closed[section] = state
+    return closed
+
+
+def skip_research_sections(application_id: str) -> set[str]:
+    return set(covered_topics(application_id)) | set(closed_research_sections(application_id))
 
 
 def finish_date(item: dict, run: dict | None) -> str | None:
@@ -250,6 +295,7 @@ def _log(run_id: str, topic: str, detail: str) -> None:
 
 def apply_reuse(application: dict, run: dict, start_on: str, snapshot: dict[str, dict]) -> set[str]:
     discarded = discarded_topics(application["id"])
+    closed = set(closed_research_sections(application["id"]))
     covered: set[str] = set()
     for topic, item in snapshot.items():
         if topic in discarded:
@@ -268,7 +314,7 @@ def apply_reuse(application: dict, run: dict, start_on: str, snapshot: dict[str,
             topic,
             f"Kept {TOPIC_LABELS[topic]} already researched for this job. Researched {finished_on}.",
         )
-    sources = _newest_sources(application, start_on, discarded | covered)
+    sources = _newest_sources(application, start_on, discarded | covered | closed)
     for topic, (item, source_application, finished_on) in sources.items():
         _copy_item(item, application, run, source_application, finished_on)
         covered.add(topic)

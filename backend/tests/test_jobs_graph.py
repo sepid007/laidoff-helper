@@ -210,8 +210,9 @@ def test_rerun_receives_approved_sections_and_keeps_them(agent: TestClient) -> N
     assert kept["state"] == "approved"
     assert kept["payload"]["facts"][0]["statement"] == "Northwind makes maps for cities."
     fresh = [item for item in items if item["payload"]["topic"] == "what_it_does" and item["state"] == "waiting"]
-    assert len(fresh) == 1
-    assert fresh[0]["payload"]["facts"][0]["statement"] == "Northwind makes maps."
+    assert fresh == []
+    assert "closed research sections" in first
+    assert "what_it_does (approved)" in first
 
 
 def test_search_and_page_limits_refuse_and_continue(agent: TestClient, web: FakeWeb) -> None:
@@ -411,6 +412,43 @@ def test_finding_and_privacy_checks(agent: TestClient, web: FakeWeb) -> None:
     after = agent.get(f"/api/jobs/applications/{saved['id']}").json()
     assert after["company"] == before["company"]
     assert after["status"] == before["status"]
+
+
+def test_agent_shows_recruiter_names_from_linkedin_search_titles(agent: TestClient, web: FakeWeb) -> None:
+    web.results[("site:linkedin.com/in Northwind recruiter", "web")] = [
+        SearchResult(
+            "Chioma Acholonu - Recruiter at Northwind",
+            "https://www.linkedin.com/in/chioma",
+            "Specialist Recruiter at Northwind",
+        ),
+        SearchResult(
+            "Rohan Shashank - Recruiter at Northwind",
+            "https://www.linkedin.com/in/rohan",
+            "Recruiter at Northwind",
+        ),
+        SearchResult(
+            "Chris Martin - Talent Acquisition @ Northwind",
+            "https://www.linkedin.com/in/chris",
+            "Senior Talent Acquisition Leader at Northwind",
+        ),
+        SearchResult(
+            "Alex Rivera - Software Engineer at Northwind",
+            "https://www.linkedin.com/in/alex",
+            "Software Engineer at Northwind",
+        ),
+    ]
+    use(
+        [
+            call("search_web", query="site:linkedin.com/in Northwind recruiter", kind="web"),
+            finish(),
+        ]
+    )
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    leads = items_of(summary(agent, saved["id"]), "recruiter")[0]["payload"]["leads"]
+    assert [lead["name"] for lead in leads] == ["Chioma Acholonu", "Rohan Shashank", "Chris Martin"]
+    assert all(lead["from_search_result"] and lead["source_url"] and lead["date"] for lead in leads)
+    assert all("linkedin.com/in/" not in url for url, _check in web.reads)
 
 
 def test_application_link_can_be_opened_and_injection_cannot(agent: TestClient, web: FakeWeb, mailbox) -> None:
@@ -615,6 +653,31 @@ def test_people_search_and_referrals(agent: TestClient) -> None:
     kept = items_of(summary(agent, saved["id"]), "people_known")[0]
     assert kept["payload"]["people"][0]["name"] == "Riley Shah"
     assert match["id"]
+
+
+def test_agent_does_not_search_approved_empty_layoffs(agent: TestClient, web: FakeWeb) -> None:
+    use([finish("First research is done.")])
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    layoffs = next(
+        item for item in items_of(summary(agent, saved["id"]), "research") if item["payload"]["topic"] == "layoffs"
+    )
+    assert layoffs["payload"]["state"] == "nothing_found"
+    agent.patch(f"/api/jobs/agent/items/{layoffs['id']}", json={"action": "approve"})
+    web.searches.clear()
+    use([finish("Later research is done.")])
+    run = run_of(agent, research(agent, saved["id"])["id"])
+    kept = next(
+        item for item in items_of(summary(agent, saved["id"]), "research") if item["payload"]["topic"] == "layoffs"
+    )
+    assert kept["id"] == layoffs["id"]
+    assert kept["state"] == "approved"
+    assert ("Northwind layoffs", "news") not in web.searches
+    assert not any(
+        item["payload"].get("topic") == "layoffs" and item["state"] == "waiting"
+        for item in items_of(summary(agent, saved["id"]), "research")
+    )
+    assert any("already approved" in (step.get("detail") or "") for step in run["steps"])
 
 
 def test_prepare_and_interview_prep_do_not_build_the_graph(agent: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

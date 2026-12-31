@@ -58,6 +58,15 @@ const SECTION_LABELS: Record<string, string> = {
 };
 
 const RESEARCH_TOPICS = ["what_it_does", "recent_news", "size", "layoffs"];
+const CLOSED_RESEARCH_KINDS = new Set(["research", "interview_reports", "recruiter", "people_known"]);
+
+function isClosedResearchKind(kind: string) {
+  return CLOSED_RESEARCH_KINDS.has(kind);
+}
+
+function currentResearchItem(items: AgentItem[]) {
+  return items.find((item) => item.state !== "discarded") ?? items[0];
+}
 
 const RUN_KIND_LABELS: Record<AgentRun["kind"], string> = {
   prepare: "Prepare",
@@ -447,7 +456,9 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
       }
       setItems((items) =>
         action === "discard"
-          ? items.filter((entry) => entry.id !== item.id)
+          ? isClosedResearchKind(item.kind)
+            ? items.map((entry) => (entry.id === item.id ? saved : entry))
+            : items.filter((entry) => entry.id !== item.id)
           : items.map((entry) => (entry.id === item.id ? saved : entry)),
       );
     } catch (err) {
@@ -586,7 +597,7 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
     }
     return (
       <p className={`agent-state agent-state-${item.state}`}>
-        {item.state === "approved" ? "Approved" : "Waiting for approval"}
+        {item.state === "approved" ? "Approved" : item.state === "discarded" ? "Discarded" : "Waiting for approval"}
         {item.edited ? " · Edited" : ""}
       </p>
     );
@@ -609,6 +620,9 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
           </Button>
         </div>
       );
+    }
+    if (item.state === "discarded") {
+      return null;
     }
     if (item.state === "approved") {
       if (!extra.copy && !extra.downloads) {
@@ -827,7 +841,7 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
   }
 
   function sectionActions(item: AgentItem | undefined, section: string, name: string) {
-    if (!item || item.payload.state === "searching") {
+    if (!item || item.payload.state === "searching" || item.state === "discarded") {
       return null;
     }
     if (item.payload.state === "failed") {
@@ -844,7 +858,7 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
   }
 
   function topicCard(topic: string) {
-    const item = ofKind("research").find((entry) => entry.payload.topic === topic);
+    const item = currentResearchItem(ofKind("research").filter((entry) => entry.payload.topic === topic));
     const facts = (item?.payload.facts ?? []).filter((fact) => fact.source_url && fact.date);
     const status = sectionStatus(item, facts.length);
     if (!item && !researchSectionRunning && !showResearchSections) {
@@ -933,26 +947,34 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
         {status === "nothing_found" ? <p>Nothing found</p> : null}
         {status === "failed" ? <p>Failed{item?.payload.error ? `: ${item.payload.error}` : ""}</p> : null}
         {status === "found" ? (
-          <ul className="agent-list">
-            {leads.map((lead, index) => (
-              <li key={index}>
-                <p>
-                  <strong>{lead.name}</strong> · {lead.title}
-                </p>
-                {lead.supporting_text ? (
-                  <>
-                    <p>Supporting text</p>
-                    <blockquote className="agent-quote">{lead.supporting_text}</blockquote>
-                  </>
-                ) : null}
-                <p className="hint">
-                  <SourceLink url={lead.source_url} title={lead.source_title} /> ·{" "}
-                  {lead.date_kind === "published" ? "Published" : "Date read"} {lead.date}
-                  {lead.from_search_result ? " · From search results; page not opened" : null}
-                </p>
-              </li>
-            ))}
-          </ul>
+          <>
+            <p>Recruiter names</p>
+            <ul className="agent-list agent-recruiter-names">
+              {[...new Set(leads.map((lead) => lead.name))].map((name) => (
+                <li key={name}>{name}</li>
+              ))}
+            </ul>
+            <ul className="agent-list">
+              {leads.map((lead, index) => (
+                <li key={index}>
+                  <p>
+                    <strong>{lead.name}</strong> · {lead.title}
+                  </p>
+                  {lead.supporting_text ? (
+                    <>
+                      <p>Supporting text</p>
+                      <blockquote className="agent-quote">{lead.supporting_text}</blockquote>
+                    </>
+                  ) : null}
+                  <p className="hint">
+                    <SourceLink url={lead.source_url} title={lead.source_title} /> ·{" "}
+                    {lead.date_kind === "published" ? "Published" : "Date read"} {lead.date}
+                    {lead.from_search_result ? " · From search results; page not opened" : null}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </>
         ) : null}
         {sectionActions(item, "recruiter", "recruiter leads")}
       </article>
@@ -1080,6 +1102,8 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
   const hasResearch = ofKind("research").length > 0;
   const reports = ofKind("interview_reports");
   const recruiters = ofKind("recruiter");
+  const currentReports = currentResearchItem(reports);
+  const currentRecruiters = currentResearchItem(recruiters);
   const showResearchSections =
     hasResearch || reports.length > 0 || recruiters.length > 0 || researchSectionRunning;
   const questions = ofKind("practice_questions");
@@ -1139,6 +1163,13 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
         <div className="agent-controls">
           {researchRunning && running ? (
             <div className="agent-progress" role="status">
+              <p className="agent-progress-label">
+                {running.kind === "interview_prep"
+                  ? "Practice questions are running"
+                  : running.kind === "draft"
+                    ? "Draft writing is running"
+                    : "Research is running"}
+              </p>
               <p>
                 {running.kind === "interview_prep"
                   ? "Preparing practice questions…"
@@ -1161,6 +1192,7 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
             <div className="agent-confirm" role="alertdialog" aria-label="Replace waiting items">
               <p>
                 This will replace {summary.waiting_count} waiting items, including ones you edited. Approved items stay.
+                Approved and discarded research sections stay as they are.
               </p>
               <div className="jobs-actions">
                 <Button type="button" onClick={() => void handleResearch(true)}>
@@ -1453,14 +1485,14 @@ export default function JobsAgent({ application, resumes, status, onOpenResumes 
       {showResearchSections ? (
         <div className="agent-section">
           <h5>Interview reports</h5>
-          <div className="agent-grid">{reportsCard(reports[0])}</div>
+          <div className="agent-grid">{reportsCard(currentReports)}</div>
         </div>
       ) : null}
 
       {showResearchSections ? (
         <div className="agent-section">
           <h5>Recruiter</h5>
-          {recruiterCard(recruiters[0])}
+          {recruiterCard(currentRecruiters)}
         </div>
       ) : null}
 

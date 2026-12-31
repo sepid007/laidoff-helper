@@ -1013,7 +1013,7 @@ def test_recruiter_leads_use_search_results_and_never_show_email(agent: TestClie
         "leads": [
             {
                 "name": "Pat Kim",
-                "title": "Technical Recruiter at Northwind",
+                "title": "Technical Recruiter - Northwind",
                 "source_url": "https://www.linkedin.com/in/patkim",
                 "source_title": "Pat Kim - Technical Recruiter - Northwind | LinkedIn",
                 "from_search_result": True,
@@ -1031,7 +1031,14 @@ def test_recruiter_leads_use_search_results_and_never_show_email(agent: TestClie
     assert "pat.kim@northwind.com" not in json.dumps(summary(agent, saved["id"]))
 
 
-def test_recruiter_not_found_when_unsure(agent: TestClient, writer: FakeWriter) -> None:
+def test_recruiter_not_found_when_unsure(agent: TestClient, writer: FakeWriter, web: FakeWeb) -> None:
+    web.results[("site:linkedin.com/in Northwind recruiter", "web")] = [
+        SearchResult(
+            "Northwind hiring update",
+            "https://www.linkedin.com/in/patkim",
+            "Northwind is hiring. No recruiter name is stated.",
+        )
+    ]
     writer.replies["recruiter_leads"] = {
         "leads": [{"name": "Pat Kim", "title": "Software Engineer", "source_url": "https://www.linkedin.com/in/patkim"}]
     }
@@ -1039,6 +1046,78 @@ def test_recruiter_not_found_when_unsure(agent: TestClient, writer: FakeWriter) 
     research(agent, saved["id"])
     recruiter = items_of(summary(agent, saved["id"]), "recruiter")[0]["payload"]
     assert recruiter == {"leads": [], "not_found": True, "state": "nothing_found"}
+
+
+def test_recruiter_from_search_result_reads_public_linkedin_titles() -> None:
+    from backend.app.jobs_agent import recruiter_from_search_result
+
+    assert recruiter_from_search_result(
+        "Chioma Acholonu - Recruiter at Microsoft",
+        "Specialist Recruiter at Microsoft",
+        "Microsoft",
+    ) == {"name": "Chioma Acholonu", "title": "Recruiter at Microsoft"}
+    assert recruiter_from_search_result(
+        "Rohan Shashank | Recruiter at Microsoft | LinkedIn",
+        "Recruiter at Microsoft",
+        "Microsoft",
+    ) == {"name": "Rohan Shashank", "title": "Recruiter at Microsoft"}
+    assert recruiter_from_search_result(
+        "Chris Martin - Talent Acquisition @ Microsoft",
+        "Senior Talent Acquisition Leader at Microsoft",
+        "Microsoft",
+    ) == {"name": "Chris Martin", "title": "Talent Acquisition @ Microsoft"}
+    assert recruiter_from_search_result(
+        "Chioma Acholonu | LinkedIn",
+        "Specialist Recruiter at Microsoft",
+        "Microsoft",
+    ) == {"name": "Chioma Acholonu", "title": "Specialist Recruiter at Microsoft"}
+    assert (
+        recruiter_from_search_result(
+            "Alex Rivera - Software Engineer at Microsoft",
+            "Software Engineer at Microsoft",
+            "Microsoft",
+        )
+        is None
+    )
+    assert (
+        recruiter_from_search_result(
+            "Microsoft hiring update",
+            "Microsoft is hiring. No recruiter name is stated.",
+            "Microsoft",
+        )
+        is None
+    )
+
+
+def test_recruiter_names_are_read_from_linkedin_search_titles(agent: TestClient, web: FakeWeb) -> None:
+    web.results[("site:linkedin.com/in Northwind recruiter", "web")] = [
+        SearchResult(
+            "Chioma Acholonu - Recruiter at Northwind",
+            "https://www.linkedin.com/in/chioma",
+            "Specialist Recruiter at Northwind",
+        ),
+        SearchResult(
+            "Rohan Shashank - Recruiter at Northwind",
+            "https://www.linkedin.com/in/rohan",
+            "Recruiter at Northwind",
+        ),
+        SearchResult(
+            "Chris Martin - Talent Acquisition @ Northwind",
+            "https://www.linkedin.com/in/chris",
+            "Senior Talent Acquisition Leader at Northwind",
+        ),
+        SearchResult(
+            "Alex Rivera - Software Engineer at Northwind",
+            "https://www.linkedin.com/in/alex",
+            "Software Engineer at Northwind",
+        ),
+    ]
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    leads = items_of(summary(agent, saved["id"]), "recruiter")[0]["payload"]["leads"]
+    assert [lead["name"] for lead in leads] == ["Chioma Acholonu", "Rohan Shashank", "Chris Martin"]
+    assert all(lead["from_search_result"] and lead["source_url"] and lead["date"] for lead in leads)
+    assert all("linkedin.com/in/" not in url for url, _check in web.reads)
 
 
 def test_company_research_records_results_found(agent: TestClient) -> None:
@@ -1066,6 +1145,203 @@ def test_company_research_records_nothing_found(agent: TestClient, web: FakeWeb)
     assert layoffs["state"] == "nothing_found"
     assert layoffs["facts"] == []
     assert ("Northwind layoffs", "news") in web.searches
+
+
+def research_item(data: dict, topic: str) -> dict:
+    matches = [item for item in items_of(data, "research") if item["payload"].get("topic") == topic]
+    assert matches, topic
+    return next((item for item in matches if item["state"] != "discarded"), matches[0])
+
+
+def decide(client: TestClient, item_id: str, action: str) -> dict:
+    response = client.patch(f"/api/jobs/agent/items/{item_id}", json={"action": action})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_discarded_empty_layoffs_is_not_searched_on_a_later_run(agent: TestClient, web: FakeWeb) -> None:
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    layoffs = research_item(summary(agent, saved["id"]), "layoffs")
+    assert layoffs["payload"]["state"] == "nothing_found"
+    decide(agent, layoffs["id"], "discard")
+    web.searches.clear()
+    second = research(agent, saved["id"])
+    data = summary(agent, saved["id"])
+    kept = research_item(data, "layoffs")
+    assert kept["id"] == layoffs["id"]
+    assert kept["state"] == "discarded"
+    assert ("Northwind layoffs", "news") not in web.searches
+    assert ("Northwind company overview", "web") in web.searches
+    assert run_of(agent, second["id"])["searches_used"] < 8
+    assert any("already discarded" in (step.get("detail") or "") for step in run_of(agent, second["id"])["steps"])
+
+
+def test_approved_empty_layoffs_stays_approved_and_is_not_searched(agent: TestClient, web: FakeWeb) -> None:
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    layoffs = research_item(summary(agent, saved["id"]), "layoffs")
+    decide(agent, layoffs["id"], "approve")
+    web.searches.clear()
+    research(agent, saved["id"])
+    kept = research_item(summary(agent, saved["id"]), "layoffs")
+    assert kept["id"] == layoffs["id"]
+    assert kept["state"] == "approved"
+    assert kept["payload"]["state"] == "nothing_found"
+    assert ("Northwind layoffs", "news") not in web.searches
+    assert not any(
+        item["payload"].get("topic") == "layoffs" and item["state"] == "waiting"
+        for item in items_of(summary(agent, saved["id"]), "research")
+    )
+
+
+def test_approved_findings_stay_unchanged_and_are_not_searched(agent: TestClient, web: FakeWeb) -> None:
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    size = research_item(summary(agent, saved["id"]), "size")
+    facts = list(size["payload"]["facts"])
+    decide(agent, size["id"], "approve")
+    web.searches.clear()
+    research(agent, saved["id"])
+    kept = research_item(summary(agent, saved["id"]), "size")
+    assert kept["id"] == size["id"]
+    assert kept["state"] == "approved"
+    assert kept["payload"]["facts"] == facts
+    assert all(fact["source_url"] and fact["date"] for fact in kept["payload"]["facts"])
+    assert ("Northwind number of employees", "web") not in web.searches
+    assert ("Northwind layoffs", "news") in web.searches
+
+
+def test_discarded_findings_do_not_reappear_or_get_searched(agent: TestClient, web: FakeWeb) -> None:
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    about = research_item(summary(agent, saved["id"]), "what_it_does")
+    assert about["payload"]["facts"]
+    decide(agent, about["id"], "discard")
+    web.searches.clear()
+    research(agent, saved["id"])
+    data = summary(agent, saved["id"])
+    kept = research_item(data, "what_it_does")
+    assert kept["id"] == about["id"]
+    assert kept["state"] == "discarded"
+    assert ("Northwind company overview", "web") not in web.searches
+    assert not any(
+        item["payload"].get("topic") == "what_it_does" and item["state"] == "waiting"
+        for item in items_of(data, "research")
+    )
+    assert ("Northwind number of employees", "web") in web.searches
+
+
+def test_waiting_section_is_searched_again_and_replaced(agent: TestClient, web: FakeWeb) -> None:
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    layoffs = research_item(summary(agent, saved["id"]), "layoffs")
+    assert layoffs["state"] == "waiting"
+    web.searches.clear()
+    research(agent, saved["id"])
+    again = research_item(summary(agent, saved["id"]), "layoffs")
+    assert again["id"] != layoffs["id"]
+    assert again["state"] == "waiting"
+    assert ("Northwind layoffs", "news") in web.searches
+
+
+def test_failed_section_is_searched_on_a_later_full_run(agent: TestClient, web: FakeWeb) -> None:
+    web.fail_queries.add("Northwind layoffs")
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    failed = research_item(summary(agent, saved["id"]), "layoffs")
+    assert failed["payload"]["state"] == "failed"
+    web.fail_queries.clear()
+    web.searches.clear()
+    research(agent, saved["id"])
+    again = research_item(summary(agent, saved["id"]), "layoffs")
+    assert again["payload"]["state"] == "nothing_found"
+    assert ("Northwind layoffs", "news") in web.searches
+
+
+def test_never_searched_section_is_searched_on_the_first_run(agent: TestClient, web: FakeWeb) -> None:
+    saved = ready_app(agent)
+    assert items_of(summary(agent, saved["id"]), "research") == []
+    research(agent, saved["id"])
+    topics = {item["payload"]["topic"] for item in items_of(summary(agent, saved["id"]), "research")}
+    assert topics == {"what_it_does", "recent_news", "size", "layoffs"}
+    assert ("Northwind company overview", "web") in web.searches
+    assert ("Northwind layoffs", "news") in web.searches
+
+
+def test_retry_searches_only_the_failed_section(agent: TestClient, web: FakeWeb) -> None:
+    web.fail_queries.add("Northwind layoffs")
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    web.searches.clear()
+    retry = agent.post(f"/api/jobs/applications/{saved['id']}/agent/research/layoffs/retry")
+    assert retry.status_code == 202, retry.text
+    assert web.searches == [("Northwind layoffs", "news")]
+
+
+def close_research_sections(client: TestClient, app_id: str, action: str = "approve") -> None:
+    data = summary(client, app_id)
+    for item in data["items"]:
+        if item["kind"] in {"research", "interview_reports", "recruiter", "people_known"} and item["state"] == "waiting":
+            decide(client, item["id"], action)
+
+
+def test_later_run_keeps_approved_size_and_searches_open_recruiter(agent: TestClient, web: FakeWeb) -> None:
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    data = summary(agent, saved["id"])
+    size = research_item(data, "size")
+    facts = list(size["payload"]["facts"])
+    decide(agent, size["id"], "approve")
+    layoffs = research_item(data, "layoffs")
+    decide(agent, layoffs["id"], "discard")
+    recruiter = items_of(data, "recruiter")[0]
+    assert recruiter["state"] == "waiting"
+    web.searches.clear()
+    research(agent, saved["id"])
+    later = summary(agent, saved["id"])
+    kept_size = research_item(later, "size")
+    assert kept_size["id"] == size["id"]
+    assert kept_size["state"] == "approved"
+    assert kept_size["payload"]["facts"] == facts
+    kept_layoffs = research_item(later, "layoffs")
+    assert kept_layoffs["state"] == "discarded"
+    assert not any(
+        item["payload"].get("topic") == "layoffs" and item["state"] == "waiting"
+        for item in items_of(later, "research")
+    )
+    assert ("Northwind number of employees", "web") not in web.searches
+    assert ("Northwind layoffs", "news") not in web.searches
+    assert ("site:linkedin.com/in Northwind recruiter", "web") in web.searches
+    leads = items_of(later, "recruiter")[0]["payload"]["leads"]
+    assert leads
+    assert all(lead["source_url"] and lead["date"] for lead in leads)
+    assert later["fit"]["available"] is True
+
+
+def test_later_run_searches_none_of_the_closed_research_sections(agent: TestClient, web: FakeWeb) -> None:
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    close_research_sections(agent, saved["id"])
+    web.searches.clear()
+    second = research(agent, saved["id"])
+    assert web.searches == []
+    assert run_of(agent, second["id"])["searches_used"] == 0
+    assert summary(agent, saved["id"])["fit"]["available"] is True
+
+
+def test_retry_on_a_closed_section_is_refused_and_starts_no_search(agent: TestClient, web: FakeWeb) -> None:
+    saved = ready_app(agent)
+    research(agent, saved["id"])
+    layoffs = research_item(summary(agent, saved["id"]), "layoffs")
+    decide(agent, layoffs["id"], "discard")
+    web.searches.clear()
+    retry = agent.post(f"/api/jobs/applications/{saved['id']}/agent/research/layoffs/retry")
+    assert retry.status_code == 409, retry.text
+    assert web.searches == []
+    kept = research_item(summary(agent, saved["id"]), "layoffs")
+    assert kept["id"] == layoffs["id"]
+    assert kept["state"] == "discarded"
 
 
 def test_one_failed_search_does_not_block_the_other_sections(agent: TestClient, web: FakeWeb) -> None:

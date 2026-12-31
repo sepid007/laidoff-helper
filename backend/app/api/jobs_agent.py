@@ -142,7 +142,7 @@ def agent_summary(application_id: str) -> dict:
     return {
         "running": jobs_agent.run_out(running) if running else None,
         "runs": [jobs_agent.run_out(run, with_steps=False) for run in db.list_agent_runs(application_id)],
-        "items": [jobs_agent.item_out(item, profile) for item in db.list_agent_items(application_id)],
+        "items": [jobs_agent.item_out(item, profile) for item in jobs_agent.summary_items(application_id)],
         "suggestions": suggestions,
         "fit": jobs_fit.fit_summary(application_id, profile),
         "fit_checks": jobs_fit.checks_summary(application_id),

@@ -480,7 +480,7 @@ def test_unfinished_runs_are_not_sources(agent: TestClient, web, state: str) -> 
     assert "Northwind company overview" in searched(web)
 
 
-def test_rerun_searches_only_topics_this_job_discarded(agent: TestClient, web) -> None:
+def test_rerun_does_not_search_topics_this_job_discarded(agent: TestClient, web) -> None:
     ready(agent)
     first = add_app(agent)
     seed_run(first["id"], "2026-12-20", company_items(layoffs="Northwind had layoffs."))
@@ -491,9 +491,31 @@ def test_rerun_searches_only_topics_this_job_discarded(agent: TestClient, web) -
     web.searches.clear()
     research(agent, second["id"])
     data = summary(agent, second["id"])
+    kept = next(item for item in items_of(data, "research") if item["payload"].get("topic") == "layoffs")
     assert topic_item(data, "what_it_does")["payload"]["reused_finished_on"] == "2026-12-20"
-    assert "reused_finished_on" not in topic_item(data, "layoffs")["payload"]
+    assert kept["id"] == layoffs["id"]
+    assert kept["state"] == "discarded"
     assert "Northwind company overview" not in searched(web)
+    assert "Northwind layoffs" not in searched(web)
+    later = add_app(agent, position="Analyst III")
+    web.searches.clear()
+    research(agent, later["id"])
+    assert "Northwind layoffs" in searched(web) or topic_item(summary(agent, later["id"]), "layoffs")["payload"].get(
+        "reused_finished_on"
+    )
+
+
+def test_discard_on_one_job_does_not_close_layoffs_on_a_later_job(agent: TestClient, web) -> None:
+    ready(agent)
+    first = add_app(agent)
+    research(agent, first["id"])
+    layoffs = topic_item(summary(agent, first["id"]), "layoffs")
+    agent.patch(f"/api/jobs/agent/items/{layoffs['id']}", json={"action": "discard"})
+    second = later_job(agent)
+    web.searches.clear()
+    research(agent, second["id"])
+    item = topic_item(summary(agent, second["id"]), "layoffs")
+    assert item["state"] == "waiting"
     assert "Northwind layoffs" in searched(web)
 
 

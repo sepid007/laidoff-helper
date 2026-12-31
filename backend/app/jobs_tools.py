@@ -164,17 +164,25 @@ def _allowed_link(ctx: AgentContext, url: str) -> bool:
 def _covered_query(ctx: AgentContext, query: str) -> str | None:
     from backend.app import jobs_cash_in
 
-    covered = jobs_cash_in.covered_topics(ctx.application["id"])
+    covered = jobs_cash_in.skip_research_sections(ctx.application["id"])
     company = ctx.company
     planned = {
-        "what_it_does": f"{company} company overview",
-        "size": f"{company} number of employees",
-        "recent_news": company,
-        "layoffs": f"{company} layoffs",
+        "what_it_does": [f"{company} company overview"],
+        "size": [f"{company} number of employees"],
+        "recent_news": [company],
+        "layoffs": [f"{company} layoffs"],
+        "interview_reports": [
+            f"{company} {ctx.position} interview experience",
+            f"{company} interview experience",
+        ],
+        "recruiter": [
+            f"site:linkedin.com/in {company} recruiter",
+            f"{company} talent acquisition recruiter",
+        ],
     }
     needle = " ".join(query.split()).casefold()
-    for topic, planned_query in planned.items():
-        if topic in covered and needle == planned_query.casefold():
+    for topic, planned_queries in planned.items():
+        if topic in covered and needle in {item.casefold() for item in planned_queries}:
             return topic
     return None
 
@@ -244,7 +252,7 @@ def open_page(ctx: AgentContext, url: str, reason: str = "") -> str:
 def search_my_people(ctx: AgentContext, query: str, reason: str = "") -> str:
     from backend.app import jobs_cash_in
 
-    if "people_known" in jobs_cash_in.covered_topics(ctx.application["id"]):
+    if "people_known" in jobs_cash_in.skip_research_sections(ctx.application["id"]):
         raise ToolRefused("People you know was already researched.")
     needle = query.casefold().strip()
     found = []
@@ -309,8 +317,9 @@ def record_finding(
         _reject("That topic is not allowed.")
     from backend.app import jobs_cash_in
 
-    covered = jobs_cash_in.covered_topics(ctx.application["id"])
-    if topic in covered or (topic == "person_you_know" and "people_known" in covered):
+    covered = jobs_cash_in.skip_research_sections(ctx.application["id"])
+    mapped = {"interview_report": "interview_reports", "person_you_know": "people_known"}.get(topic, topic)
+    if topic in covered or mapped in covered:
         _reject("That topic was already researched.")
     if sum(1 for item in ctx.findings if item["topic"] == topic) >= MAX_FINDINGS:
         _reject("This topic already has 10 findings.")

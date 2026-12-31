@@ -127,6 +127,7 @@ SECTION_LABELS = {
     "layoffs": "Layoffs",
     "interview_reports": "Interview reports",
     "recruiter": "Recruiter",
+    "people_known": "People you know",
     "practice_questions": "Practice questions",
 }
 
@@ -705,6 +706,20 @@ class Context:
         self.saved_letter = application.get("_saved_letter") or ""
         self.allowed = f"{resume}\n{self.job}"
 
+    def _section_name(self, kind: str, section: str) -> str:
+        return section if kind == "research" else kind
+
+    def _closed_item(self, kind: str, section: str) -> dict | None:
+        wanted = self._section_name(kind, section)
+        if wanted not in jobs_cash_in.closed_research_sections(self.application["id"]):
+            return None
+        for item in db.list_agent_items(self.application["id"], include_discarded=True):
+            if jobs_cash_in.research_section(item) != wanted:
+                continue
+            if item.get("state") in {"approved", "discarded"}:
+                return item
+        return None
+
     def _section_item(self, kind: str, section: str) -> dict | None:
         topic = section if kind == "research" else None
         for item in db.list_agent_items(self.application["id"]):
@@ -717,7 +732,7 @@ class Context:
         return None
 
     def mark_searching(self, kind: str, section: str) -> None:
-        if self._section_item(kind, section):
+        if self._closed_item(kind, section) or self._section_item(kind, section):
             return
         payload: dict = {"state": "searching", "not_found": False}
         if kind == "research":
@@ -744,6 +759,10 @@ class Context:
         if isinstance(payload, dict) and "state" not in payload and kind in {"research", "interview_reports", "recruiter"}:
             empty = not (payload.get("facts") or payload.get("reports") or payload.get("leads"))
             payload["state"] = "nothing_found" if empty or payload.get("not_found") else "found"
+        if kind in {"research", "interview_reports", "recruiter", "people_known"}:
+            closed = self._closed_item(kind, section)
+            if closed:
+                return closed
         existing = self._section_item(kind, section) if kind in {"research", "interview_reports", "recruiter"} else None
         if existing:
             saved = db.update_agent_item(existing["id"], payload=payload, state="waiting")
@@ -1265,6 +1284,82 @@ def _is_profile_link(url: str) -> bool:
     return is_linkedin_url(url) and parsed.path.startswith("/in/")
 
 
+LINKEDIN_TITLE_SUFFIX = re.compile(r"\s*[|\-–]\s*LinkedIn\s*$", re.I)
+RECRUITER_NAME_RE = re.compile(r"^[\w'.()-]+(?:\s+[\w'.()-]+)+$", re.UNICODE)
+RECRUITER_NAME_BLOCK = re.compile(
+    r"(?i)\b(?:hiring|jobs?|careers?|linkedin|update|recruiter|recruiting|talent)\b"
+)
+RECRUITER_ROLE_RE = re.compile(
+    r"(?i)\b(?:senior |specialist |technical |lead |principal )?"
+    r"(?:recruiter|talent acquisition(?: partner| leader| specialist| manager)?|"
+    r"talent partner|sourcer|people partner)\b[^.\n|]*"
+)
+
+
+def recruiter_from_search_result(title: str, description: str, company: str) -> dict | None:
+    """Read a recruiter name and title from a public search result. Do not guess."""
+    blob = f"{title or ''}\n{description or ''}"
+    if not company or company.casefold() not in blob.casefold():
+        return None
+    cleaned = LINKEDIN_TITLE_SUFFIX.sub("", (title or "").strip())
+    parts = [part.strip() for part in re.split(r"\s+[|\-–]\s+", cleaned) if part.strip()]
+    if not parts:
+        return None
+    name = parts[0]
+    if (
+        not RECRUITER_NAME_RE.match(name)
+        or name.casefold() not in blob.casefold()
+        or company.casefold() in name.casefold()
+        or RECRUITER_NAME_BLOCK.search(name)
+    ):
+        return None
+    role = " - ".join(parts[1:])
+    stated = role if role and RECRUITER_TITLE_RE.search(role) else ""
+    if not stated:
+        match = RECRUITER_ROLE_RE.search(description or "")
+        stated = match.group(0).strip() if match else ""
+    if not stated or stated.casefold() not in blob.casefold() or not RECRUITER_TITLE_RE.search(stated):
+        return None
+    if re.search(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", f"{name} {stated}", re.I):
+        return None
+    return {"name": name, "title": stated}
+
+
+def recruiter_leads_from_sources(sources: dict, company: str) -> list[dict]:
+    """Turn public search titles already seen in this run into recruiter leads."""
+    leads: list[dict] = []
+    seen_names: set[str] = set()
+    seen_urls: set[str] = set()
+    for url, seen in sources.items():
+        if not seen.get("from_search_result") or seen.get("opened"):
+            continue
+        title = seen.get("title") or ""
+        text = seen.get("text") or ""
+        description = text[len(title) :].lstrip("\n") if title and text.startswith(title) else text
+        parsed = recruiter_from_search_result(title, description, company)
+        if not parsed:
+            continue
+        name_key = parsed["name"].casefold()
+        if name_key in seen_names or url in seen_urls:
+            continue
+        seen_names.add(name_key)
+        seen_urls.add(url)
+        leads.append(
+            {
+                "name": parsed["name"],
+                "title": parsed["title"],
+                "source_url": url,
+                "source_title": title or url,
+                "from_search_result": True,
+                "date": seen.get("date") or db.local_today(),
+                "date_kind": "published" if seen.get("date") else "read",
+            }
+        )
+        if len(leads) >= 10:
+            break
+    return leads
+
+
 def _recruiter(ctx: Context) -> None:
     queries = [
         (f"site:linkedin.com/in {ctx.company} recruiter", "web"),
@@ -1280,7 +1375,7 @@ def _recruiter(ctx: Context) -> None:
             failed += 1
             continue
         searched += 1
-        for result in results[:PAGES_PER_SEARCH]:
+        for result in results:
             if result.url in candidates:
                 continue
             text = f"{result.title}\n{result.description}"
@@ -1295,14 +1390,35 @@ def _recruiter(ctx: Context) -> None:
                 "opened": False,
                 "date": result.published,
                 "title": result.title or result.url,
+                "parsed": recruiter_from_search_result(result.title or "", result.description or "", ctx.company),
             }
     if not candidates and failed:
         raise SearchFailed("The search failed")
     leads: list[dict] = []
-    if candidates:
+    seen: set[str] = set()
+    seen_names: set[str] = set()
+    for url, candidate in candidates.items():
+        parsed = candidate.get("parsed")
+        if not parsed or parsed["name"].casefold() in seen_names:
+            continue
+        seen.add(url)
+        seen_names.add(parsed["name"].casefold())
+        leads.append(
+            {
+                "name": parsed["name"],
+                "title": parsed["title"],
+                "source_url": url,
+                "source_title": candidate["title"],
+                "from_search_result": True,
+                "date": candidate["date"] or _today().isoformat(),
+                "date_kind": "published" if candidate["date"] else "read",
+            }
+        )
+    leftover = {url: item for url, item in candidates.items() if url not in seen}
+    if leftover and not leads:
         parts = [
             f"Source {index}: {url}\n" + _data(f"source {index}", item["text"])
-            for index, (url, item) in enumerate(candidates.items(), start=1)
+            for index, (url, item) in enumerate(leftover.items(), start=1)
         ]
         data = ctx.runner.write(
             "recruiter_leads",
@@ -1313,12 +1429,11 @@ def _recruiter(ctx: Context) -> None:
             parts,
             "recruiter",
         )
-        seen: set[str] = set()
         for lead in _dicts(data.get("leads")):
             url = _text(lead.get("source_url"))
             name = str(agent_text.strip_emails(_text(lead.get("name"))))
             title = str(agent_text.strip_emails(_text(lead.get("title"))))
-            candidate = candidates.get(url)
+            candidate = leftover.get(url)
             if not candidate or url in seen or not name or not title:
                 continue
             if not RECRUITER_TITLE_RE.search(title):
@@ -1347,43 +1462,54 @@ def _recruiter(ctx: Context) -> None:
     )
 
 
+def log_closed_research_sections(runner: Runner, application_id: str) -> None:
+    for section, state in jobs_cash_in.closed_research_sections(application_id).items():
+        label = SECTION_LABELS.get(section) or jobs_cash_in.TOPIC_LABELS.get(section, section)
+        runner.log("skipped", f"{label} was already {state} and was not searched.", section)
+
+
 def _standard_steps(ctx: Context, topics: set[str] | None = None) -> list[tuple[str, Callable[[], None]]]:
     steps: list[tuple[str, Callable[[], None]]] = []
-    covered = jobs_cash_in.covered_topics(ctx.application["id"])
+    skip = jobs_cash_in.skip_research_sections(ctx.application["id"])
     for topic, kind, query, recent in TOPICS:
-        if topic in covered:
+        if topic in skip:
             continue
         if topics is None or topic in topics:
             steps.append(
                 (topic, lambda topic=topic, kind=kind, query=query, recent=recent: _topic(ctx, topic, kind, query, recent))
             )
-    if topics is None or "interview_reports" in topics:
+    if "interview_reports" not in skip and (topics is None or "interview_reports" in topics):
         steps.append(("interview_reports", lambda: _interview_reports(ctx)))
-    if topics is None or "recruiter" in topics:
+    if "recruiter" not in skip and (topics is None or "recruiter" in topics):
         steps.append(("recruiter", lambda: _recruiter(ctx)))
     return steps
 
 
 def mark_research_sections(ctx: Context) -> None:
-    covered = jobs_cash_in.covered_topics(ctx.application["id"])
+    skip = jobs_cash_in.skip_research_sections(ctx.application["id"])
     for topic, _kind, _query, _recent in TOPICS:
-        if topic not in covered:
+        if topic not in skip:
             ctx.mark_searching("research", topic)
-    if "interview_reports" not in covered:
+    if "interview_reports" not in skip:
         ctx.mark_searching("interview_reports", "interview_reports")
-    if "recruiter" not in covered:
+    if "recruiter" not in skip:
         ctx.mark_searching("recruiter", "recruiter")
 
 
 def fill_missing_research(writer: Context, saved_topics: set[str], kept_topics: set[str]) -> None:
+    skip = jobs_cash_in.skip_research_sections(writer.application["id"])
     missing = {
         topic
         for topic, _kind, _query, _recent in TOPICS
-        if topic not in saved_topics and topic not in kept_topics
+        if topic not in saved_topics and topic not in kept_topics and topic not in skip
     }
-    if "interview_reports" not in saved_topics and "interview_report" not in kept_topics:
+    if (
+        "interview_reports" not in saved_topics
+        and "interview_report" not in kept_topics
+        and "interview_reports" not in skip
+    ):
         missing.add("interview_reports")
-    if "recruiter" not in saved_topics and "recruiter" not in kept_topics:
+    if "recruiter" not in saved_topics and "recruiter" not in kept_topics and "recruiter" not in skip:
         missing.add("recruiter")
     if not missing:
         return
@@ -1417,6 +1543,7 @@ def _research_worker(run_id: str, application: dict, resume_text: str, profile: 
     runner = Runner(run)
     ctx = Context(runner, application, resume, profile, run)
     mark_research_sections(ctx)
+    log_closed_research_sections(runner, application["id"])
     db.update_agent_run(
         run_id,
         research_mode="standard",
@@ -1464,6 +1591,7 @@ def start_research(
     start_on = db.local_today()
     jobs_cash_in.drop_stale_reused(application["id"], start_on)
     snapshot = jobs_cash_in.snapshot_kept(application, start_on)
+    # Waiting items are replaced. Approved and discarded research items stay.
     db.delete_open_agent_items(application["id"], db.AGENT_RESEARCH_KINDS + db.FIT_KINDS)
     run = db.create_agent_run(
         {
@@ -1512,6 +1640,8 @@ def retry_research_section(application: dict, section: str) -> dict:
         raise AgentError(503, NOT_SET_UP)
     if db.running_agent_run(application["id"], "research"):
         raise AgentError(409, "Research and drafts is already running for this application.")
+    if section in jobs_cash_in.closed_research_sections(application["id"]):
+        raise AgentError(409, "That section is already approved or discarded.")
     item = _failed_section_item(application["id"], section)
     if item is None:
         raise AgentError(409, "That section is not waiting to retry.")
@@ -1775,6 +1905,17 @@ def suggest_for_change(application: dict, change: dict) -> None:
 
 
 EDITABLE_KINDS = {"cover_letter", "referral_request", "practice_questions"}
+SUMMARY_DISCARDED_KINDS = {"research", "interview_reports", "recruiter", "people_known"}
+
+
+def summary_items(application_id: str) -> list[dict]:
+    visible = db.list_agent_items(application_id)
+    discarded = [
+        item
+        for item in db.list_agent_items(application_id, include_discarded=True)
+        if item["state"] == "discarded" and item["kind"] in SUMMARY_DISCARDED_KINDS
+    ]
+    return visible + discarded
 
 
 def item_out(item: dict, profile: dict | None) -> dict:

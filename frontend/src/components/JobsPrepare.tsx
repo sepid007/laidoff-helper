@@ -181,6 +181,7 @@ export default function JobsPrepare({ status, application = null, onFields, onSa
       </p>
       {error ? <StatusMessage kind="error" message={error} /> : null}
       {notice ? <StatusMessage kind="notice" message={notice} /> : null}
+      {preparing ? <StatusMessage kind="loading" message="Preparing the application…" /> : null}
       {instructionLines.length > 0 ? (
         <div className="agent-confirm" role="alertdialog" aria-label="Instruction-like lines in this posting">
           <h5>Instruction-like lines in this posting</h5>
